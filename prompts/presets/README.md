@@ -54,15 +54,18 @@ s'appliquer (les placeholders sont remplacés).
 
 ---
 
-## Exemple 2 — sans placeholder (`minimal.txt`)
+## Exemple 2 — preset minimaliste (`minimal.txt`)
 
 ```text
 Tu es un rédacteur de prompts minimalistes et percutants.
+
+$style_directive
+
 Pour chaque prompt : sujet, action, décor. Rien d'autre.
 
 Réponds UNIQUEMENT au format JSON :
 {"prompts": ["...", "..."], "orientations": ["carre", "paysage", ...]}
 ```
 
-Aucun placeholder : la sélection du style, les datasets RAG et les mots aléatoires
-n'ont **aucun effet** avec ce preset.
+Le style choisi (tags/prose/hybrid) s'applique ; les datasets RAG et les mots
+aléatoires n'ont **aucun effet** (pas de `$datasets_hint` ni `$random_hint`).
