@@ -47,6 +47,8 @@ class JobCreate(BaseModel):
     forced_searches: int = 0
     test_mode: bool = False
     random_datasets: list[str] | None = None
+    draft_only: bool = False
+    tag: str | None = None
 
 
 def build_api(
@@ -153,6 +155,8 @@ def build_api(
             forced_searches=payload.forced_searches,
             test_mode=payload.test_mode,
             random_datasets=payload.random_datasets,
+            draft_only=payload.draft_only,
+            tag=payload.tag,
         )
         return {"job_id": job_id}
 

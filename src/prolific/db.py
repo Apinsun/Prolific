@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     forced_searches   INTEGER NOT NULL DEFAULT 0,
     test_mode         INTEGER NOT NULL DEFAULT 0,
     random_datasets   TEXT,
+    draft_only        INTEGER NOT NULL DEFAULT 0,
+    tag               TEXT,
     images_target     INTEGER,
     images_done   INTEGER NOT NULL DEFAULT 0,
     error         TEXT,
@@ -106,6 +108,8 @@ _COLUMN_MIGRATIONS = [
     ("jobs", "forced_searches", "INTEGER NOT NULL DEFAULT 0"),
     ("jobs", "test_mode", "INTEGER NOT NULL DEFAULT 0"),
     ("jobs", "random_datasets", "TEXT"),
+    ("jobs", "draft_only", "INTEGER NOT NULL DEFAULT 0"),
+    ("jobs", "tag", "TEXT"),
 ]
 
 
@@ -192,6 +196,8 @@ class Database:
         forced_searches: int = 0,
         test_mode: bool = False,
         random_datasets: list[str] | None = None,
+        draft_only: bool = False,
+        tag: str | None = None,
         images_target: int | None = None,
     ) -> int:
         now = _now()
@@ -202,9 +208,10 @@ class Database:
                 batch, min_words,
                 random_tags, random_tags_count, model, filename_prefix, draft_batch_size,
                 enable_traces, preset, forced_searches, test_mode, random_datasets,
+                draft_only, tag,
                 images_target, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 json.dumps(objective),
                 theme,
@@ -230,6 +237,8 @@ class Database:
                 int(forced_searches),
                 int(test_mode),
                 json.dumps(random_datasets or []),
+                int(draft_only),
+                tag,
                 images_target,
                 now,
                 now,

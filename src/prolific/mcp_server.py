@@ -120,6 +120,8 @@ def build_mcp(
         forced_searches: int = 0,
         test_mode: bool = False,
         random_datasets: list[str] | None = None,
+        draft_only: bool = False,
+        tag: str | None = None,
     ) -> int:
         """Crée et lance un job de génération.
 
@@ -149,6 +151,9 @@ def build_mcp(
             forced_searches: Nombre de recherches outils imposé avant la rédaction.
             test_mode: Mode test : traces et métriques dans traces/test/ (pas de traces normales).
             random_datasets: Datasets où piocher l'aléatoire (None = datasets de recherche).
+            draft_only: Mode éval : rédige puis termine (pas de génération,
+                traces dans traces/eval/).
+            tag: Étiquette libre (ex. 'eval:v3') pour regrouper/filtrer les runs.
         """
         if objective_type == "count":
             if not n:
@@ -185,6 +190,8 @@ def build_mcp(
             forced_searches=forced_searches,
             test_mode=test_mode,
             random_datasets=random_datasets,
+            draft_only=draft_only,
+            tag=tag,
         )
 
     @mcp.tool()

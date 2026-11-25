@@ -84,6 +84,8 @@ function formToPayload() {
     seed: $('#seed').value ? parseInt($('#seed').value, 10) : null,
     enable_traces: $('#enable_traces').checked,
     test_mode: $('#test_mode').checked,
+    draft_only: $('#draft_only').checked,
+    tag: $('#tag').value.trim() || null,
     forced_searches: parseInt($('#forced_searches').value, 10) || 0,
   };
 }
@@ -174,6 +176,8 @@ async function copyJobParams(id) {
     c.checked = randomDatasets.includes(c.value);
   });
   $('#test_mode').checked = !!job.test_mode;
+  $('#draft_only').checked = !!job.draft_only;
+  $('#tag').value = job.tag ?? '';
   $('#random_tags_count').value = job.random_tags_count ?? 15;
   $('#random_tags_count').disabled = datasets.length === 0 && randomDatasets.length === 0;
 
@@ -212,6 +216,8 @@ function renderJobParams(job) {
     ['Datasets', (job.datasets || []).length ? escapeHtml(job.datasets.join(', ')) : '—'],
     ['Datasets aléatoires', (job.random_datasets || []).length ? escapeHtml(job.random_datasets.join(', ')) : '— (mêmes que recherche)'],
     ['Mode test', yn(job.test_mode)],
+    ['Draft only', yn(job.draft_only)],
+    ['Tag', fmt(job.tag)],
     ['Swap VRAM', yn(job.swap_vram)],
     ['Batch (images par prompt)', fmt(job.batch)],
     ['Taille du lot de rédaction', job.draft_batch_size != null ? job.draft_batch_size : 'tout en un appel'],

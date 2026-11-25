@@ -1,8 +1,12 @@
 """Capture de traces JSONL (pour un éventuel fine-tuning ultérieur).
 
 Écrit dans `traces/` (gitignoré) :
-- `drafts.jsonl`  : consigne → prompts générés (+ orientations, datasets, température).
+- `drafts.jsonl`  : consigne → prompts générés (+ config, orientations, datasets).
 - `images.jsonl`  : prompt final → résultat de génération (seed, dimensions, statut).
+
+Sous-répertoires :
+- `traces/test/`  : mode test (métriques + traces séparées).
+- `traces/eval/`  : mode draft-only (évaluation d'un modèle, sans génération d'images).
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ class TraceLogger:
     def __init__(self, directory: Path, enabled: bool = True) -> None:
         self.directory = Path(directory)
         self.test_directory = self.directory / "test"
+        self.eval_directory = self.directory / "eval"
         self.enabled = enabled
         self._lock = threading.Lock()
 
@@ -25,10 +30,15 @@ class TraceLogger:
     def _now() -> str:
         return datetime.now(timezone.utc).isoformat()
 
-    def _append(self, filename: str, record: dict[str, Any], test_mode: bool = False) -> None:
+    def _append(
+        self,
+        filename: str,
+        record: dict[str, Any],
+        subdir: str | None = None,
+    ) -> None:
         if not self.enabled:
             return
-        base = self.test_directory if test_mode else self.directory
+        base = self.directory if subdir is None else self.directory / subdir
         base.mkdir(parents=True, exist_ok=True)
         with self._lock:
             with (base / filename).open("a", encoding="utf-8") as f:
@@ -49,8 +59,17 @@ class TraceLogger:
         conversation: list[dict],
         model: str | None = None,
         orientation: str | None = None,
+        preset: str | None = None,
+        forced_searches: int | None = None,
+        random_tags: bool | None = None,
+        random_datasets: list[str] | None = None,
+        min_words: int | None = None,
+        draft_batch_size: int | None = None,
+        tag: str | None = None,
         test_mode: bool = False,
+        eval_mode: bool = False,
     ) -> None:
+        subdir = "eval" if eval_mode else ("test" if test_mode else None)
         self._append(
             "drafts.jsonl",
             {
@@ -63,12 +82,19 @@ class TraceLogger:
                 "temperature": temperature,
                 "model": model,
                 "orientation": orientation,
+                "preset": preset,
+                "forced_searches": forced_searches,
+                "random_tags": random_tags,
+                "random_datasets": random_datasets,
+                "min_words": min_words,
+                "draft_batch_size": draft_batch_size,
+                "tag": tag,
                 "prompts": prompts,
                 "orientations": orientations,
                 "tool_calls": tool_calls,
                 "conversation": conversation,
             },
-            test_mode=test_mode,
+            subdir=subdir,
         )
 
     def log_image(
@@ -78,10 +104,10 @@ class TraceLogger:
         image_id: int,
         positive: str,
         drafted: str | None = None,
-        negative: str | None,
-        seed: int,
-        width: int,
-        height: int,
+        negative: str | None = None,
+        seed: int | None = None,
+        width: int | None = None,
+        height: int | None = None,
         status: str,
         path: str | None = None,
         duration: float | None = None,
@@ -105,16 +131,16 @@ class TraceLogger:
                 "duration_seconds": duration,
                 "error": error,
             },
-            test_mode=test_mode,
+            subdir="test" if test_mode else None,
         )
 
-    def log_metric(self, record: dict[str, Any]) -> None:
-        """Enregistre une métrique d'évaluation (mode test) dans traces/test/metrics.jsonl."""
-        self._append("metrics.jsonl", record, test_mode=True)
+    def log_metric(self, record: dict[str, Any], eval_mode: bool = False) -> None:
+        """Enregistre une métrique d'évaluation dans test/ (ou eval/ si eval_mode)."""
+        self._append("metrics.jsonl", record, subdir="eval" if eval_mode else "test")
 
     def delete_job(self, job_id: int) -> None:
         """Supprime les traces d'un job (réécrit les fichiers sans ses lignes)."""
-        for base in (self.directory, self.test_directory):
+        for base in (self.directory, self.test_directory, self.eval_directory):
             for filename in ("drafts.jsonl", "images.jsonl", "metrics.jsonl"):
                 self._drop_job(base / filename, job_id)
 

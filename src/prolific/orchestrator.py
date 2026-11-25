@@ -77,6 +77,8 @@ class OrchestratorState(TypedDict, total=False):
     forced_searches: int
     test_mode: bool
     random_datasets: list[str] | None
+    draft_only: bool
+    tag: str | None
 
     # état d'exécution (construit au fil du graphe)
     batch_size: int
@@ -161,7 +163,11 @@ class Orchestrator:
         g.add_node("finish", self._finish)
         g.add_edge(START, "plan")
         g.add_edge("plan", "draft")
-        g.add_edge("draft", "generate")
+        g.add_conditional_edges(
+            "draft",
+            self._after_draft,
+            {"generate": "generate", "finish": "finish"},
+        )
         g.add_edge("generate", "adapt")
         g.add_conditional_edges(
             "adapt",
@@ -174,6 +180,11 @@ class Orchestrator:
     @staticmethod
     def _should_continue(state: OrchestratorState) -> str:
         return "draft" if state.get("continue_loop") else "finish"
+
+    @staticmethod
+    def _after_draft(state: OrchestratorState) -> str:
+        """Mode draft_only : on termine après la rédaction (pas de génération)."""
+        return "finish" if state.get("draft_only") else "generate"
 
     # ── nœuds ─────────────────────────────────────────────────────────
     def _plan(self, state: OrchestratorState) -> dict:
@@ -395,29 +406,47 @@ class Orchestrator:
                     temperature=temperature,
                     model=model,
                     orientation=state.get("orientation"),
+                    preset=state.get("preset"),
+                    forced_searches=state.get("forced_searches", 0),
+                    random_tags=state.get("random_tags"),
+                    random_datasets=state.get("random_datasets"),
+                    min_words=state.get("min_words", 0),
+                    draft_batch_size=state.get("draft_batch_size"),
+                    tag=state.get("tag"),
                     prompts=prompts,
                     orientations=orientations,
                     tool_calls=tool_calls,
                     conversation=conversation,
                     test_mode=state.get("test_mode", False),
+                    eval_mode=state.get("draft_only", False),
                 )
-            if trace and state.get("test_mode"):
+            if trace and (state.get("test_mode") or state.get("draft_only")):
                 errors = [
                     {"name": tc.get("name"), "args": tc.get("args"), "error": tc.get("result")}
                     for tc in tool_calls
                     if tc.get("result", "").startswith(("Erreur de l'outil", "Outil inconnu"))
                 ]
-                self.trace_logger.log_metric({
-                    "timestamp": _now(),
-                    "job_id": job_id,
-                    "theme": state["theme"],
-                    "style": state.get("style"),
-                    "model": model,
-                    "n_requested": n_chunk,
-                    "n_returned": len(prompts),
-                    "tool_call_count": len(tool_calls),
-                    "tool_call_errors": errors,
-                })
+                self.trace_logger.log_metric(
+                    {
+                        "timestamp": _now(),
+                        "job_id": job_id,
+                        "theme": state["theme"],
+                        "style": state.get("style"),
+                        "model": model,
+                        "preset": state.get("preset"),
+                        "forced_searches": state.get("forced_searches", 0),
+                        "random_tags": state.get("random_tags"),
+                        "random_datasets": state.get("random_datasets"),
+                        "min_words": state.get("min_words", 0),
+                        "draft_batch_size": state.get("draft_batch_size"),
+                        "tag": state.get("tag"),
+                        "n_requested": n_chunk,
+                        "n_returned": len(prompts),
+                        "tool_call_count": len(tool_calls),
+                        "tool_call_errors": errors,
+                    },
+                    eval_mode=state.get("draft_only", False),
+                )
 
             if not prompts:
                 stalled += 1
@@ -679,6 +708,8 @@ class Orchestrator:
 
     def _finish(self, state: OrchestratorState) -> dict:
         status = state.get("status", "done")
+        if state.get("draft_only"):
+            status = "done"
         if state.get("error"):
             status = "failed"
         self.db.update_job(
@@ -718,6 +749,8 @@ class Orchestrator:
         forced_searches: int = 0,
         test_mode: bool = False,
         random_datasets: list[str] | None = None,
+        draft_only: bool = False,
+        tag: str | None = None,
     ) -> int:
         """Crée un job en base et l'enfile dans la file FIFO. Retourne job_id."""
         entry = self.manifest.get(workflow, {})
@@ -752,6 +785,8 @@ class Orchestrator:
             forced_searches=forced_searches,
             test_mode=test_mode,
             random_datasets=random_datasets,
+            draft_only=draft_only,
+            tag=tag,
             images_target=images_target,
         )
         self.db.update_job(job_id, status="queued")
@@ -786,6 +821,8 @@ class Orchestrator:
             "forced_searches": forced_searches,
             "test_mode": test_mode,
             "random_datasets": random_datasets,
+            "draft_only": draft_only,
+            "tag": tag,
         }
 
         self._stop_events[job_id] = threading.Event()
@@ -942,4 +979,6 @@ class Orchestrator:
             "forced_searches": int(row.get("forced_searches") or 0),
             "test_mode": bool(row.get("test_mode")),
             "random_datasets": _json(row.get("random_datasets")) or [],
+            "draft_only": bool(row.get("draft_only")),
+            "tag": row.get("tag"),
         }
