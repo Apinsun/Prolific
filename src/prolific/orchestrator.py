@@ -37,6 +37,7 @@ from prolific.clients.comfyui import ComfyUIClient
 from prolific.clients.ollama import OllamaClient
 from prolific.config import Config
 from prolific.db import Database
+from prolific.llm import InklingChatOllama
 from prolific.prompting import PROMPTS_DIR, compose_positive
 from prolific.rag import RagIndex
 from prolific.tools import (
@@ -130,14 +131,23 @@ class Orchestrator:
         self.manifest = manifest
         self.prompts_dir = prompts_dir
         self.trace_logger = trace_logger
-        self._llm_factory = llm_factory or (
-            lambda model, temperature, reasoning=True: ChatOllama(
+
+        def _make_llm(model: str, temperature: float | None, reasoning: bool = True):
+            base_url = self.config.llm.base_url
+            # Inkling 2 (`inkling2_loop`) : think=true → 400 ; on capture le
+            # raisonnement via InklingChatOllama (think=false + champ `thinking`).
+            if "inkling" in model.lower():
+                return InklingChatOllama(
+                    model=model, base_url=base_url, temperature=temperature
+                )
+            return ChatOllama(
                 model=model,
-                base_url=self.config.llm.base_url,
+                base_url=base_url,
                 temperature=temperature,
-                reasoning=reasoning,  # capture le raisonnement dans additional_kwargs
+                reasoning=reasoning,
             )
-        )
+
+        self._llm_factory = llm_factory or _make_llm
 
         self._stop_events: dict[int, threading.Event] = {}
         self._queue: deque[tuple[int, OrchestratorState | None]] = deque()
