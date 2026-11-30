@@ -226,6 +226,7 @@ def draft_prompts_agent(
     prompts_dir: Path = PROMPTS_DIR,
     preset: str | None = None,
     forced_searches: int = 0,
+    orientation: str | None = None,
 ) -> tuple[list[str], list[str | None], list[dict], list[dict]]:
     """Rédige `n` prompts via une boucle LLM↔outils, puis raffine si trop courts.
 
@@ -236,7 +237,9 @@ def draft_prompts_agent(
         style=style, datasets=datasets, random_terms=random_terms, prompts_dir=prompts_dir,
         preset=preset,
     )
-    user = build_draft_user(n=n, theme=theme, history=history, prompts_dir=prompts_dir)
+    user = build_draft_user(
+        n=n, theme=theme, history=history, orientation=orientation, prompts_dir=prompts_dir,
+    )
     if forced_searches > 0:
         user += (
             f"\n\nIMPORTANT : effectue exactement {forced_searches} recherches avec les "

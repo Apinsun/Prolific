@@ -119,14 +119,28 @@ def build_draft_system(
     )
 
 
+_ORIENTATION_HINTS = {
+    "portrait": "cadrage vertical (plus haut que large), sujet rapproché ou en pied",
+    "paysage": "cadrage horizontal (plus large que haut), plan large, décor détaillé",
+    "carre": "cadrage carré, sujet centré, composition équilibrée",
+}
+
+
 def build_draft_user(
     *,
     n: int,
     theme: str,
     history: list[str] | None = None,
+    orientation: str | None = None,
     prompts_dir: Path = PROMPTS_DIR,
 ) -> str:
     base = _render(load_template("draft_user.txt", prompts_dir), n=n, theme=theme)
+    if orientation in _ORIENTATION_HINTS:
+        base += (
+            f"\n\nIMPORTANT : compose TOUS les prompts pour une orientation « {orientation} » "
+            f"({_ORIENTATION_HINTS[orientation]}). Utilise « {orientation} » comme valeur "
+            f"d'orientation pour chacun des prompts dans le JSON."
+        )
     if history:
         hint = _render(
             load_template("history_hint.txt", prompts_dir),

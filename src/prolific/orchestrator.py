@@ -265,6 +265,7 @@ class Orchestrator:
                 prompts_dir=self.prompts_dir,
                 preset=state.get("preset"),
                 forced_searches=state.get("forced_searches", 0),
+                orientation=state.get("orientation"),
             )
         except Exception as exc:  # noqa: BLE001
             if "does not support thinking" not in str(exc):
@@ -289,6 +290,7 @@ class Orchestrator:
                 prompts_dir=self.prompts_dir,
                 preset=state.get("preset"),
                 forced_searches=state.get("forced_searches", 0),
+                orientation=state.get("orientation"),
             )
 
     def _draft(self, state: OrchestratorState) -> dict:
