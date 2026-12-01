@@ -125,6 +125,10 @@ _ORIENTATION_HINTS = {
     "carre": "cadrage carré, sujet centré, composition équilibrée",
 }
 
+# Tokens d'orientation qui ne sont PAS des tags danbooru (fuite du format dans
+# les tags). « portrait » est exclu : c'est un vrai tag danbooru.
+_ORIENTATION_LEAK = {"carre", "paysage"}
+
 
 def build_draft_user(
     *,
@@ -138,8 +142,8 @@ def build_draft_user(
     if orientation in _ORIENTATION_HINTS:
         base += (
             f"\n\nIMPORTANT : compose TOUS les prompts pour une orientation « {orientation} » "
-            f"({_ORIENTATION_HINTS[orientation]}). Utilise « {orientation} » comme valeur "
-            f"d'orientation pour chacun des prompts dans le JSON."
+            f"({_ORIENTATION_HINTS[orientation]}). Indique « {orientation} » UNIQUEMENT dans "
+            f"le champ « orientations » du JSON, jamais dans les tags des prompts."
         )
     if history:
         hint = _render(
@@ -215,6 +219,11 @@ def clean_prompt(text: str, style: str = "tags") -> str:
             if part and part not in seen:
                 seen.add(part)
                 tags.append(part)
+        # retire les tokens d'orientation qui se sont glissés dans les tags
+        tags = [
+            t for t in tags
+            if t.strip().lower().replace(" ", "_") not in _ORIENTATION_LEAK
+        ]
         return ", ".join(tags)
 
     # prose / hybrid : une seule ligne, espaces normalisés
