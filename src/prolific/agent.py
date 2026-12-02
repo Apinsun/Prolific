@@ -289,9 +289,17 @@ def draft_prompts_agent(
     user = build_draft_user(
         n=n, theme=theme, history=history, orientation=orientation, prompts_dir=prompts_dir,
     )
-    if forced_searches > 0:
+    # recherches forcées : uniquement si des outils RAG sont disponibles
+    # (sinon le modèle serait poussé à appeler des outils inexistants → boucle)
+    effective_searches = forced_searches if tools else 0
+    if forced_searches > 0 and not tools:
+        logger.warning(
+            "forced_searches=%d ignoré : aucun dataset (donc aucun outil de recherche)",
+            forced_searches,
+        )
+    if effective_searches > 0:
         user += (
-            f"\n\nIMPORTANT : effectue exactement {forced_searches} recherches avec les "
+            f"\n\nIMPORTANT : effectue exactement {effective_searches} recherches avec les "
             f"outils (search_terms, list_categories ou random_term) avant de rédiger les prompts."
         )
     logger.info("%s\n%s", _hr("SYSTEM — envoyé au LLM"), system)
@@ -303,7 +311,7 @@ def draft_prompts_agent(
 
     resp = _run_until_answer(
         llm_with_tools, tools, messages, tool_calls_log,
-        exact_tool_calls=forced_searches,
+        exact_tool_calls=effective_searches,
     )
     raw = (
         resp.content if resp is not None and isinstance(resp.content, str)
