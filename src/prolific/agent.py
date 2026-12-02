@@ -18,7 +18,9 @@ from prolific.prompting import (
 )
 
 MAX_TOOL_ITERATIONS = 6
-MAX_REFINE_ITERATIONS = 3
+MAX_REFINE_ITERATIONS = 2       # retries sur min_words (contrainte molle, puis on laisse passer)
+MAX_TOOL_CALL_ATTEMPTS = 2      # essais pour un tool call invalide avant résultat de secours
+MAX_JSON_ATTEMPTS = 3           # essais pour un JSON final invalide, puis abandon
 
 logger = logging.getLogger(__name__)
 
@@ -35,21 +37,36 @@ def _count_units(prompt: str, style: str) -> int:
     return len(prompt.split())
 
 
+def _fallback_result(tools: list) -> str:
+    """Résultat de secours (terme aléatoire) quand un appel d'outil échoue à répétition."""
+    random_tool = next((t for t in tools if t.name == "random_term"), None)
+    if random_tool is not None:
+        try:
+            return str(random_tool.invoke({"count": 5}))
+        except Exception:  # noqa: BLE001
+            pass
+    return "Aucun résultat de recherche disponible."
+
+
 def _run_until_answer(
     llm_with_tools: Any,
     tools: list,
     messages: list,
     tool_calls_log: list[dict],
-    min_tool_calls: int = 0,
+    exact_tool_calls: int = 0,
 ) -> AIMessage | None:
     """Boucle LLM↔outils jusqu'à une réponse finale (ou épuisement des itérations).
 
-    Si `min_tool_calls` > 0, le LLM est relancé tant qu'il n'a pas effectué ce nombre
-    d'appels d'outils (recherches forcées).
+    - `exact_tool_calls` : nombre STRICT de recherches à effectuer (0 = libre).
+      Le modèle est relancé s'il en fait moins ; ses appels excédentaires sont
+      ignorés une fois le budget atteint (anti-boucle).
+    - Un appel d'outil invalide est réessayé jusqu'à MAX_TOOL_CALL_ATTEMPTS fois,
+      puis on injecte un résultat de secours aléatoire.
     """
     resp: AIMessage | None = None
     done_calls = 0
-    max_rounds = max(MAX_TOOL_ITERATIONS, min_tool_calls + 1)
+    tool_failures = 0
+    max_rounds = max(MAX_TOOL_ITERATIONS, exact_tool_calls + 2)
     for round_idx in range(max_rounds):
         resp = llm_with_tools.invoke(messages)
         messages.append(resp)
@@ -63,39 +80,71 @@ def _run_until_answer(
         if thinking:
             logger.info("%s\n%s", _hr(f"RAISONNEMENT LLM (tour {round_idx + 1})"), thinking)
 
-        if not resp.tool_calls:
-            if done_calls < min_tool_calls:
-                remaining = min_tool_calls - done_calls
+        calls = resp.tool_calls or []
+        if not calls:
+            if done_calls < exact_tool_calls:
+                remaining = exact_tool_calls - done_calls
                 messages.append(HumanMessage(content=(
-                    f"Tu n'as pas encore effectué le nombre de recherches demandé. "
+                    f"Tu n'as pas encore effectué le nombre exact de recherches demandé. "
                     f"Effectue encore {remaining} recherche(s) avec les outils "
                     f"(search_terms, list_categories ou random_term) avant de rédiger."
                 )))
                 continue
-            break
+            break  # réponse finale
 
-        logger.info("llm (%d) — %d tool call(s)", round_idx + 1, len(resp.tool_calls))
-        for call in resp.tool_calls:
+        logger.info("llm (%d) — %d tool call(s)", round_idx + 1, len(calls))
+        for call in calls:
+            # budget strict : on ignore les appels excédentaires
+            if exact_tool_calls and done_calls >= exact_tool_calls:
+                break
+
+            done_calls += 1
             tool = next((t for t in tools if t.name == call["name"]), None)
+            failed = False
             if tool is None:
                 content = f"Outil inconnu : {call['name']}"
                 logger.warning("tool call inconnu : %s", call["name"])
+                failed = True
             else:
                 try:
                     content = str(tool.invoke(call["args"]))
                 except Exception as exc:  # noqa: BLE001
                     content = f"Erreur de l'outil : {exc}"
                     logger.error("tool call %s a échoué : %s", call["name"], exc)
-            done_calls += 1
+                    failed = True
+
             tool_calls_log.append(
                 {"name": call["name"], "args": call.get("args"), "result": content}
             )
-            logger.info(
-                "APPEL D'OUTIL : %s(%s)",
-                call["name"], call.get("args"),
-            )
+            logger.info("APPEL D'OUTIL : %s(%s)", call["name"], call.get("args"))
             logger.info("RÉSULTAT D'OUTIL : %s", content[:500])
             messages.append(ToolMessage(content=content, tool_call_id=call["id"]))
+
+            if failed:
+                tool_failures += 1
+                if tool_failures < MAX_TOOL_CALL_ATTEMPTS:
+                    messages.append(HumanMessage(content=(
+                        f"L'appel d'outil « {call['name']} » a échoué : {content}. "
+                        f"Réessaie avec un outil valide et des arguments corrects."
+                    )))
+                else:
+                    fallback = _fallback_result(tools)
+                    messages.append(HumanMessage(content=(
+                        f"L'appel d'outil « {call['name']} » a échoué plusieurs fois, "
+                        f"on abandonne cet appel. Voici un résultat de secours que tu "
+                        f"peux utiliser pour continuer :"
+                    )))
+                    messages.append(ToolMessage(content=fallback, tool_call_id=call["id"]))
+                    tool_failures = 0
+            else:
+                tool_failures = 0
+
+        # budget strict atteint : forcer la rédaction (anti-boucle)
+        if exact_tool_calls and done_calls >= exact_tool_calls:
+            messages.append(HumanMessage(content=(
+                "Tu as effectué le nombre exact de recherches demandé. Rédige maintenant "
+                "les prompts sans faire de nouvel appel d'outil."
+            )))
     return resp
 
 
@@ -119,7 +168,7 @@ def _parse_draft(
     tool_calls_log: list[dict],
     raw: str,
     style: str,
-    max_retries: int = 2,
+    max_retries: int = MAX_JSON_ATTEMPTS - 1,
 ) -> tuple[list[str], list[str | None]]:
     """Normalise la sortie LLM, avec re-demande au LLM si elle est invalide/artefactée."""
     for _ in range(max_retries + 1):
@@ -254,7 +303,7 @@ def draft_prompts_agent(
 
     resp = _run_until_answer(
         llm_with_tools, tools, messages, tool_calls_log,
-        min_tool_calls=forced_searches,
+        exact_tool_calls=forced_searches,
     )
     raw = (
         resp.content if resp is not None and isinstance(resp.content, str)
