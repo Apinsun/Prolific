@@ -720,15 +720,23 @@ class Orchestrator:
 
     def _finish(self, state: OrchestratorState) -> dict:
         status = state.get("status", "done")
+        error = state.get("error")
         if state.get("draft_only"):
             status = "done"
         if state.get("error"):
             status = "failed"
+        # Un job qui devait générer des images mais n'en a produit aucune → échec
+        # (rédaction vide après retries, doublons, etc.) plutôt qu'un faux « done ».
+        if status == "done" and not state.get("draft_only"):
+            images_done = (self.db.get_job(state["job_id"]) or {}).get("images_done") or 0
+            if images_done <= 0:
+                status = "failed"
+                error = error or "Aucune image générée (rédaction vide ou échec répété)"
         self.db.update_job(
             state["job_id"],
             status=status,
             finished_at=_now(),
-            error=state.get("error"),
+            error=error,
         )
         logger.info("job %s — terminé : %s", state["job_id"], status)
         return {"status": status}
