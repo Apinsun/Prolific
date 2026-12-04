@@ -6,6 +6,11 @@ instructions complexes) + besoins analyse/UI (contrôles LLM, stats, suppression
 Les interfaces sont définies dans **`CONTRATS.md`** (à lire d'abord) ; le côté UI dans
 `ROADMAP_UI.md` ; le côté entraînement dans `~/Code/Finetune_Prolific/docs/ROADMAP_TRAINING.md`.
 
+## Spec à implémenter
+
+- **`SPEC_CHECK_TAGS.md`** → outil de vérification des tags (option b) : whitelist partagée
+  + suggestions RAG + correction dans les traces. Non compté dans `forced_searches`.
+
 ## Constats vérifiés dans le code
 
 - **Aucun `num_predict`** : `ChatOllama(model, base_url, temperature, reasoning)` dans

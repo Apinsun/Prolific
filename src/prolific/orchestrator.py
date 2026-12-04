@@ -86,6 +86,7 @@ class OrchestratorState(TypedDict, total=False):
     jaccard_enabled: bool | None
     jaccard_threshold: float | None
     max_regenerations: int | None
+    check_tags: bool | None
 
     # état d'exécution (construit au fil du graphe)
     batch_size: int
@@ -305,6 +306,12 @@ class Orchestrator:
                 orientation=state.get("orientation"),
                 forbidden_tags=state.get("forbidden_tags"),
                 visible_prefix=state.get("visible_prefix"),
+                positive_prefix=state.get("positive_prefix"),
+                positive_suffix=state.get("positive_suffix"),
+                check_tags=(
+                    self.config.check_tags
+                    if state.get("check_tags") is None else state["check_tags"]
+                ),
                 tool_call_budget=tool_call_budget,
             )
         except Exception as exc:  # noqa: BLE001
@@ -333,6 +340,12 @@ class Orchestrator:
                 orientation=state.get("orientation"),
                 forbidden_tags=state.get("forbidden_tags"),
                 visible_prefix=state.get("visible_prefix"),
+                positive_prefix=state.get("positive_prefix"),
+                positive_suffix=state.get("positive_suffix"),
+                check_tags=(
+                    self.config.check_tags
+                    if state.get("check_tags") is None else state["check_tags"]
+                ),
                 tool_call_budget=tool_call_budget,
             )
 
@@ -913,6 +926,7 @@ class Orchestrator:
         jaccard_enabled: bool | None = None,
         jaccard_threshold: float | None = None,
         max_regenerations: int | None = None,
+        check_tags: bool | None = None,
     ) -> int:
         """Crée un job en base et l'enfile dans la file FIFO. Retourne job_id."""
         entry = self.manifest.get(workflow, {})
@@ -955,6 +969,7 @@ class Orchestrator:
             jaccard_enabled=jaccard_enabled,
             jaccard_threshold=jaccard_threshold,
             max_regenerations=max_regenerations,
+            check_tags=check_tags,
             images_target=images_target,
         )
         self.db.update_job(job_id, status="queued")
@@ -997,6 +1012,7 @@ class Orchestrator:
             "jaccard_enabled": jaccard_enabled,
             "jaccard_threshold": jaccard_threshold,
             "max_regenerations": max_regenerations,
+            "check_tags": check_tags,
         }
 
         self._stop_events[job_id] = threading.Event()

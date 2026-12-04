@@ -130,6 +130,7 @@ def build_mcp(
         jaccard_enabled: bool | None = None,
         jaccard_threshold: float | None = None,
         max_regenerations: int | None = None,
+        check_tags: bool | None = None,
     ) -> int:
         """Crée et lance un job de génération.
 
@@ -212,6 +213,7 @@ def build_mcp(
             jaccard_enabled=jaccard_enabled,
             jaccard_threshold=jaccard_threshold,
             max_regenerations=max_regenerations,
+            check_tags=check_tags,
         )
 
     @mcp.tool()

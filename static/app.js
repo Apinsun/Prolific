@@ -129,6 +129,7 @@ function formToPayload() {
     enable_traces: $('#enable_traces').checked,
     test_mode: $('#test_mode').checked,
     draft_only: $('#draft_only').checked,
+    check_tags: $('#check_tags').checked,
     tag: $('#tag').value.trim() || null,
     forced_searches: $('#forced_searches').value ? parseInt($('#forced_searches').value, 10) : null,
     jaccard_enabled: jaccardSel === '' ? null : jaccardSel === 'true',
@@ -231,6 +232,7 @@ async function copyJobParams(id) {
   const randomDatasets = asList(job.random_datasets);
   setCheckboxes('input[name="random_dataset"]', randomDatasets);  $('#test_mode').checked = !!job.test_mode;
   $('#draft_only').checked = !!job.draft_only;
+  $('#check_tags').checked = job.check_tags == null ? true : !!job.check_tags;
   $('#tag').value = job.tag ?? '';
   $('#random_tags_count').value = job.random_tags_count ?? 15;
   $('#random_tags_count').disabled = datasets.length === 0 && randomDatasets.length === 0;
@@ -280,6 +282,7 @@ function renderJobParams(job) {
     ['Datasets aléatoires', asList(job.random_datasets).length ? escapeHtml(asList(job.random_datasets).join(', ')) : '— (mêmes que recherche)'],
     ['Mode test', yn(job.test_mode)],
     ['Draft only', yn(job.draft_only)],
+    ['Vérifier les tags', job.check_tags == null ? 'défaut config' : yn(job.check_tags)],
     ['Tag', fmt(job.tag)],
     ['Swap VRAM', yn(job.swap_vram)],
     ['Batch (images par prompt)', fmt(job.batch)],

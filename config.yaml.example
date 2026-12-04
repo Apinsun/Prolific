@@ -40,3 +40,5 @@ dedup:
   jaccard_enabled: true       # mesure de diversité entre batches
   jaccard_threshold: 0.8      # similarité au-delà de laquelle on régénère
   max_regenerations: 2        # tentatives de régénération max (puis on accepte)
+
+check_tags: true              # vérifie les tags contre la whitelist danbooru (SPEC_CHECK_TAGS.md)

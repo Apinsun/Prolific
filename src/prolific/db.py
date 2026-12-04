@@ -119,6 +119,7 @@ _COLUMN_MIGRATIONS = [
     ("jobs", "jaccard_threshold", "REAL"),
     ("jobs", "max_regenerations", "INTEGER"),
     ("jobs", "prompts_done", "INTEGER NOT NULL DEFAULT 0"),
+    ("jobs", "check_tags", "INTEGER"),
 ]
 
 
@@ -213,6 +214,7 @@ class Database:
         jaccard_enabled: bool | None = None,
         jaccard_threshold: float | None = None,
         max_regenerations: int | None = None,
+        check_tags: bool | None = None,
         images_target: int | None = None,
     ) -> int:
         now = _now()
@@ -226,8 +228,9 @@ class Database:
                 draft_only, tag,
                 max_tokens, forbidden_tags, visible_prefix,
                 jaccard_enabled, jaccard_threshold, max_regenerations,
+                check_tags,
                 images_target, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 json.dumps(objective),
@@ -262,6 +265,7 @@ class Database:
                 int(jaccard_enabled) if jaccard_enabled is not None else None,
                 jaccard_threshold,
                 max_regenerations,
+                int(check_tags) if check_tags is not None else None,
                 images_target,
                 now,
                 now,

@@ -16,6 +16,7 @@ from prolific.prompting import (
     build_draft_user,
     normalize_draft_full,
 )
+from prolific.tagcheck import get_tag_checker, normalize_tag
 
 MAX_TOOL_ITERATIONS = 6
 MAX_REFINE_ITERATIONS = 1       # retry sur min_words (contrainte molle, sans outils, puis on laisse passer)
@@ -53,6 +54,95 @@ def _strip_forbidden(prompts: list[str], forbidden_tags: list[str] | None) -> li
         ]
         out.append(", ".join(kept))
     return out
+
+
+def _check_and_correct_tags(
+    llm: Any,
+    tools: list,
+    messages: list,
+    prompts: list[str],
+    orientations: list[str | None],
+    style: str,
+    *,
+    visible_prefix: str | None = None,
+    positive_prefix: str | None = None,
+    positive_suffix: str | None = None,
+) -> tuple[list[str], list[str | None]]:
+    """Vérifie les tags finaux contre la whitelist ; 1 round de correction si besoin.
+
+    SPEC_CHECK_TAGS.md : la séquence « tag invalide → correction » est conservée dans
+    `messages` (donc dans `drafts.jsonl`). Ne se déclenche pas si tout est valide.
+    """
+    checker = get_tag_checker()
+    if not checker.loaded and not checker.path.exists():
+        return prompts, orientations  # whitelist absente : on ne vérifie pas
+
+    # tags fixes imposés par l'utilisateur : jamais signalés invalides
+    fixed_tags: set[str] = set()
+    for f in (visible_prefix, positive_prefix, positive_suffix):
+        for t in (f or "").split(","):
+            t = t.strip()
+            if t:
+                fixed_tags.add(normalize_tag(t))
+
+    # tags invalides (dédoublonnés, ordre stable)
+    invalid: list[str] = []
+    seen: set[str] = set()
+    for prompt in prompts:
+        for t in prompt.split(","):
+            t = t.strip()
+            if not t:
+                continue
+            norm = normalize_tag(t)
+            if norm in fixed_tags or norm in seen:
+                continue
+            if not checker.is_valid(t):
+                invalid.append(t)
+                seen.add(norm)
+
+    if not invalid:
+        return prompts, orientations
+
+    # suggestions RAG (3 termes max, sans définitions)
+    search_tool = next((t for t in tools if t.name == "search_terms"), None)
+    suggestions: dict[str, list[str]] = {}
+    if search_tool is not None:
+        for tag in invalid:
+            try:
+                data = json.loads(str(search_tool.invoke({"concept": tag, "top_k": 3})))
+                suggs = [
+                    x.get("term") for x in data
+                    if isinstance(x, dict) and x.get("term")
+                ][:3]
+                if suggs:
+                    suggestions[tag] = suggs
+            except Exception:  # noqa: BLE001
+                pass
+
+    lines = []
+    for tag in invalid:
+        sugg = ", ".join(suggestions.get(tag, [])) or "…"
+        lines.append(f"- « {tag} » → {sugg}")
+    correction = (
+        "Certains tags n'existent pas dans la base danbooru. Remplace-les par des tags valides :\n"
+        + "\n".join(lines)
+        + "\nRéponds UNIQUEMENT avec le JSON complet corrigé : garde tous les tags valides "
+          "inchangés, remplace uniquement les tags invalides, même nombre de prompts, même ordre."
+    )
+    messages.append(HumanMessage(content=correction))
+    logger.info("%s\n%s", _hr("CORRECTION TAGS — envoyé au LLM"), correction)
+
+    # relance le LLM SANS outils, un seul round
+    resp = llm.invoke(messages)
+    messages.append(resp)
+    raw = resp.content if isinstance(resp.content, str) else str(resp.content)
+    try:
+        corrected, corr_orientations = normalize_draft_full(raw, style)
+    except PromptingError:
+        corrected, corr_orientations = [], []
+    if corrected and len(corrected) == len(prompts):
+        return corrected, (corr_orientations or orientations)
+    return prompts, orientations
 
 
 def _fallback_result(tools: list) -> str:
@@ -332,6 +422,9 @@ def draft_prompts_agent(
     orientation: str | None = None,
     forbidden_tags: list[str] | None = None,
     visible_prefix: str | None = None,
+    positive_prefix: str | None = None,
+    positive_suffix: str | None = None,
+    check_tags: bool = True,
     tool_call_budget: list[int] | None = None,
 ) -> tuple[list[str], list[str | None], list[dict], list[dict], dict[str, Any]]:
     """Rédige `n` prompts via une boucle LLM↔outils, puis raffine si trop courts.
@@ -421,4 +514,12 @@ def draft_prompts_agent(
                 prompts[idx] = new_p
 
     prompts = _strip_forbidden(prompts, forbidden_tags)
+    # vérification des tags contre la whitelist (uniquement style tags)
+    if check_tags and style == "tags" and prompts:
+        prompts, orientations = _check_and_correct_tags(
+            llm, tools, messages, prompts, orientations, style,
+            visible_prefix=visible_prefix,
+            positive_prefix=positive_prefix,
+            positive_suffix=positive_suffix,
+        )
     return prompts, orientations, tool_calls_log, _to_conversation(messages), usage_acc

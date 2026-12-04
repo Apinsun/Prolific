@@ -56,6 +56,7 @@ class JobCreate(BaseModel):
     jaccard_enabled: bool | None = None
     jaccard_threshold: float | None = None
     max_regenerations: int | None = None
+    check_tags: bool | None = None
 
 
 def build_api(
@@ -175,6 +176,7 @@ def build_api(
             jaccard_enabled=payload.jaccard_enabled,
             jaccard_threshold=payload.jaccard_threshold,
             max_regenerations=payload.max_regenerations,
+            check_tags=payload.check_tags,
         )
         return {"job_id": job_id}
 
