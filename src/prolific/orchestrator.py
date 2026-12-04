@@ -359,6 +359,7 @@ class Orchestrator:
         stalled = state.get("stalled", 0)
         # budget anti-boucle partagé sur tous les chunks du job (24 tool calls max)
         tool_call_budget = [MAX_TOOL_CALLS_PER_JOB]
+        batch_idx = 0
 
         # libère la VRAM de ComfyUI pour laisser la place au LLM (cycle swap)
         if state.get("swap_vram"):
@@ -385,8 +386,9 @@ class Orchestrator:
                 len(random_terms),
             )
 
+            chunk_start = time.monotonic()
             try:
-                prompts, orientations, tool_calls, conversation = self._draft_chunk(
+                prompts, orientations, tool_calls, conversation, usage = self._draft_chunk(
                     llm, tools, n_chunk=n_chunk, state=state, history=history,
                     datasets=datasets, random_terms=random_terms,
                     tool_call_budget=tool_call_budget,
@@ -426,6 +428,8 @@ class Orchestrator:
                     "job %s — prompt %d [%s] : %s", job_id, i, o or "?", p
                 )
             if trace:
+                usage = dict(usage or {})
+                usage["duration_ms"] = int((time.monotonic() - chunk_start) * 1000)
                 self.trace_logger.log_draft(
                     job_id=job_id,
                     theme=state["theme"],
@@ -442,6 +446,9 @@ class Orchestrator:
                     min_words=state.get("min_words", 0),
                     draft_batch_size=state.get("draft_batch_size"),
                     tag=state.get("tag"),
+                    batch_idx=batch_idx,
+                    usage=usage,
+                    error=None,
                     prompts=prompts,
                     orientations=orientations,
                     tool_calls=tool_calls,
@@ -449,6 +456,7 @@ class Orchestrator:
                     test_mode=state.get("test_mode", False),
                     eval_mode=state.get("draft_only", False),
                 )
+            batch_idx += 1
             if trace and (state.get("test_mode") or state.get("draft_only")):
                 errors = [
                     {"name": tc.get("name"), "args": tc.get("args"), "error": tc.get("result")}
@@ -530,6 +538,7 @@ class Orchestrator:
         )
 
         durations: list[float] = []
+        draft_bs = state.get("draft_batch_size") or state.get("batch_size") or 1
         try:
             for idx in range(start_idx, len(prompts)):
                 prompt = prompts[idx]
@@ -642,6 +651,9 @@ class Orchestrator:
                                 status="done",
                                 path=path,
                                 duration=per_image,
+                                batch_idx=idx // draft_bs,
+                                draft_idx=idx % draft_bs,
+                                tag=state.get("tag"),
                                 test_mode=state.get("test_mode", False),
                             )
 
@@ -662,6 +674,9 @@ class Orchestrator:
                                 height=height,
                                 status="failed",
                                 error=msg,
+                                batch_idx=idx // draft_bs,
+                                draft_idx=idx % draft_bs,
+                                tag=state.get("tag"),
                                 test_mode=state.get("test_mode", False),
                             )
                 except Exception as exc:  # noqa: BLE001
@@ -681,6 +696,9 @@ class Orchestrator:
                                 height=height,
                                 status="failed",
                                 error=str(exc),
+                                batch_idx=idx // draft_bs,
+                                draft_idx=idx % draft_bs,
+                                tag=state.get("tag"),
                                 test_mode=state.get("test_mode", False),
                             )
         finally:

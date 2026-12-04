@@ -58,6 +58,7 @@ def _run_until_answer(
     tool_calls_log: list[dict],
     exact_tool_calls: int = 0,
     tool_call_budget: list[int] | None = None,
+    usage_acc: dict[str, Any] | None = None,
 ) -> AIMessage | None:
     """Boucle LLM↔outils jusqu'à une réponse finale (ou épuisement des itérations).
 
@@ -77,6 +78,14 @@ def _run_until_answer(
     max_rounds = max(MAX_TOOL_ITERATIONS, exact_tool_calls + 2)
     for round_idx in range(max_rounds):
         resp = llm_with_tools.invoke(messages)
+        if usage_acc is not None:
+            um = getattr(resp, "usage_metadata", None) or {}
+            tok = um.get("output_tokens") or um.get("total_tokens")
+            if isinstance(tok, int) and tok:
+                usage_acc["tokens"] = usage_acc.get("tokens", 0) + tok
+            rm = getattr(resp, "response_metadata", None) or {}
+            if rm.get("done_reason"):
+                usage_acc["done_reason"] = rm["done_reason"]
         messages.append(resp)
 
         content = resp.content if isinstance(resp.content, str) else str(resp.content)
@@ -307,11 +316,12 @@ def draft_prompts_agent(
     forced_searches: int = 0,
     orientation: str | None = None,
     tool_call_budget: list[int] | None = None,
-) -> tuple[list[str], list[str | None], list[dict], list[dict]]:
+) -> tuple[list[str], list[str | None], list[dict], list[dict], dict[str, Any]]:
     """Rédige `n` prompts via une boucle LLM↔outils, puis raffine si trop courts.
 
-    Retourne (prompts, orientations, tool_calls, conversation). La conversation contient
-    tout l'échange (system, user, assistant, tool) — utile pour le fine-tuning.
+    Retourne (prompts, orientations, tool_calls, conversation, usage). La conversation
+    contient tout l'échange (system, user, assistant, tool) — utile pour le fine-tuning.
+    `usage` accumule tokens / done_reason (diagnostics anti-boucle).
     """
     system = build_draft_system(
         style=style, datasets=datasets, random_terms=random_terms, prompts_dir=prompts_dir,
@@ -339,11 +349,13 @@ def draft_prompts_agent(
     llm_with_tools = llm.bind_tools(tools) if tools else llm
     messages: list = [SystemMessage(content=system), HumanMessage(content=user)]
     tool_calls_log: list[dict] = []
+    usage_acc: dict[str, Any] = {"tokens": 0}
 
     resp = _run_until_answer(
         llm_with_tools, tools, messages, tool_calls_log,
         exact_tool_calls=effective_searches,
         tool_call_budget=tool_call_budget,
+        usage_acc=usage_acc,
     )
     raw = (
         resp.content if resp is not None and isinstance(resp.content, str)
@@ -375,6 +387,7 @@ def draft_prompts_agent(
         resp = _run_until_answer(
             llm, [], messages, tool_calls_log,
             tool_call_budget=tool_call_budget,
+            usage_acc=usage_acc,
         )
         if resp is None:
             break
@@ -388,4 +401,4 @@ def draft_prompts_agent(
             if idx < len(prompts):
                 prompts[idx] = new_p
 
-    return prompts, orientations, tool_calls_log, _to_conversation(messages)
+    return prompts, orientations, tool_calls_log, _to_conversation(messages), usage_acc

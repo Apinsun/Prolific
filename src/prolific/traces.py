@@ -66,6 +66,9 @@ class TraceLogger:
         min_words: int | None = None,
         draft_batch_size: int | None = None,
         tag: str | None = None,
+        batch_idx: int | None = None,
+        usage: dict | None = None,
+        error: str | None = None,
         test_mode: bool = False,
         eval_mode: bool = False,
     ) -> None:
@@ -89,6 +92,9 @@ class TraceLogger:
                 "min_words": min_words,
                 "draft_batch_size": draft_batch_size,
                 "tag": tag,
+                "batch_idx": batch_idx,
+                "usage": usage,
+                "error": error,
                 "prompts": prompts,
                 "orientations": orientations,
                 "tool_calls": tool_calls,
@@ -112,6 +118,9 @@ class TraceLogger:
         path: str | None = None,
         duration: float | None = None,
         error: str | None = None,
+        batch_idx: int | None = None,
+        draft_idx: int | None = None,
+        tag: str | None = None,
         test_mode: bool = False,
     ) -> None:
         self._append(
@@ -130,6 +139,9 @@ class TraceLogger:
                 "path": path,
                 "duration_seconds": duration,
                 "error": error,
+                "batch_idx": batch_idx,
+                "draft_idx": draft_idx,
+                "tag": tag,
             },
             subdir="test" if test_mode else None,
         )
