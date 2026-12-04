@@ -156,6 +156,47 @@ class TraceLogger:
             for filename in ("drafts.jsonl", "images.jsonl", "metrics.jsonl"):
                 self._drop_job(base / filename, job_id)
 
+    def delete_image(self, job_id: int, image_id: int) -> None:
+        """Supprime la ligne d'une image précise (job_id + image_id)."""
+        for base in (self.directory, self.test_directory):
+            path = base / "images.jsonl"
+            if not path.exists():
+                continue
+            kept: list[str] = []
+            for line in path.read_text(encoding="utf-8").splitlines():
+                try:
+                    d = json.loads(line)
+                    if d.get("job_id") == job_id and d.get("image_id") == image_id:
+                        continue
+                except (json.JSONDecodeError, TypeError):
+                    pass
+                kept.append(line)
+            path.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
+
+    def load_drafts(
+        self,
+        *,
+        job_id: int | None = None,
+        tag: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Charge les entrées drafts (prod + test + eval), filtrées par job_id et/ou tag."""
+        out: list[dict[str, Any]] = []
+        for base in (self.directory, self.test_directory, self.eval_directory):
+            path = base / "drafts.jsonl"
+            if not path.exists():
+                continue
+            for line in path.read_text(encoding="utf-8").splitlines():
+                try:
+                    d = json.loads(line)
+                except (json.JSONDecodeError, TypeError):
+                    continue
+                if job_id is not None and d.get("job_id") != job_id:
+                    continue
+                if tag is not None and d.get("tag") != tag:
+                    continue
+                out.append(d)
+        return out
+
     def _drop_job(self, path: Path, job_id: int) -> None:
         if not path.exists():
             return

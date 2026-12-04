@@ -14,6 +14,7 @@ from prolific.clients.ollama import OllamaClient
 from prolific.config import Config
 from prolific.db import Database, serialize_job
 from prolific.orchestrator import Orchestrator
+from prolific.prompting import build_draft_system, build_draft_user
 from prolific.rag import RagIndex
 from prolific.traces import TraceLogger
 
@@ -280,5 +281,104 @@ def build_mcp(
     def model_temperature(model: str) -> float | None:
         """Température déclarée par un modèle Ollama (None = défaut du modèle)."""
         return ollama.model_temperature(model)
+
+    @mcp.tool()
+    def preview_job(
+        theme: str,
+        workflow: str = "test-dollamor",
+        style: str | None = None,
+        datasets: list[str] | None = None,
+        preset: str | None = None,
+        forced_searches: int | None = None,
+        random_tags: bool = False,
+        random_tags_count: int = 15,
+        random_datasets: list[str] | None = None,
+        n: int = 5,
+        orientation: str = "auto",
+    ) -> dict[str, Any]:
+        """Rend le system + user exacts qui seraient envoyés (sans appeler le LLM)."""
+        datasets = datasets or []
+        fs = forced_searches
+        if fs is None:
+            fs = 3 if datasets else 0
+        random_terms: list[list[str]] = []
+        if random_tags and (random_datasets or datasets):
+            rds = random_datasets or datasets
+            random_terms = [rag.random_terms(rds, k=random_tags_count) for _ in range(n)]
+        system = build_draft_system(
+            style=style, datasets=datasets, random_terms=random_terms,
+            prompts_dir=orchestrator.prompts_dir, preset=preset,
+        )
+        user = build_draft_user(
+            n=n, theme=theme, orientation=orientation,
+            prompts_dir=orchestrator.prompts_dir,
+        )
+        if fs > 0 and datasets:
+            user += (
+                f"\n\nIMPORTANT : effectue exactement {fs} recherches avec les "
+                f"outils (search_terms, list_categories ou random_term) avant de rédiger les prompts."
+            )
+        return {"system": system, "user": user, "forced_searches": fs}
+
+    @mcp.tool()
+    def get_job_stats(job_id: int) -> dict[str, Any]:
+        """Stats de base d'un job (tokens, durée, tool_calls, tags moyens, images)."""
+        drafts = trace_logger.load_drafts(job_id=job_id) if trace_logger else []
+        tokens = sum((d.get("usage") or {}).get("tokens") or 0 for d in drafts)
+        duration_ms = sum((d.get("usage") or {}).get("duration_ms") or 0 for d in drafts)
+        tool_calls = sum(len(d.get("tool_calls", [])) for d in drafts)
+        prompts = [p for d in drafts for p in d.get("prompts", [])]
+        tags = [t.strip() for p in prompts for t in p.split(",") if t.strip()]
+        images = db.list_images(job_id)
+        return {
+            "job_id": job_id,
+            "draft_batches": len(drafts),
+            "prompts": len(prompts),
+            "tokens": tokens,
+            "duration_ms": duration_ms,
+            "tool_calls": tool_calls,
+            "avg_tags": round(len(tags) / len(prompts), 2) if prompts else 0,
+            "images": {
+                "total": len(images),
+                "done": sum(1 for i in images if i["status"] == "done"),
+                "failed": sum(1 for i in images if i["status"] == "failed"),
+            },
+        }
+
+    @mcp.tool()
+    def get_theme_stats(tag: str = "") -> dict[str, Any]:
+        """Agrégats par thème (filtrés par tag si fourni)."""
+        drafts = trace_logger.load_drafts(tag=tag or None) if trace_logger else []
+        agg: dict[str, dict[str, Any]] = {}
+        for d in drafts:
+            theme = d.get("theme") or "(sans thème)"
+            a = agg.setdefault(theme, {"prompts": 0, "tags": 0, "tool_calls": 0, "tokens": 0})
+            prompts = d.get("prompts", [])
+            a["prompts"] += len(prompts)
+            a["tags"] += sum(len([t for t in p.split(",") if t.strip()]) for p in prompts)
+            a["tool_calls"] += len(d.get("tool_calls", []))
+            a["tokens"] += (d.get("usage") or {}).get("tokens") or 0
+        themes = [
+            {**a, "theme": theme, "avg_tags": round(a["tags"] / a["prompts"], 2) if a["prompts"] else 0}
+            for theme, a in agg.items()
+        ]
+        themes.sort(key=lambda x: -x["prompts"])
+        return {"themes": themes}
+
+    @mcp.tool()
+    def delete_image(job_id: int, image_id: int) -> str:
+        """Supprime une image précise (fichier + trace), sans toucher au reste du job."""
+        img = next((i for i in db.list_images(job_id) if i["id"] == image_id), None)
+        if img is None:
+            return f"Image {image_id} introuvable dans le job {job_id}."
+        if img.get("path") and config.comfyui.output_dir:
+            try:
+                (Path(config.comfyui.output_dir) / img["path"]).unlink(missing_ok=True)
+            except OSError:
+                pass
+        if trace_logger is not None:
+            trace_logger.delete_image(job_id, image_id)
+        db.delete_image(image_id)
+        return f"Image {image_id} du job {job_id} supprimée."
 
     return mcp

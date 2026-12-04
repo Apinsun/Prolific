@@ -12,7 +12,7 @@ from prolific.clients.ollama import OllamaClient
 from prolific.config import Config
 from prolific.db import Database, serialize_job
 from prolific.orchestrator import Orchestrator
-from prolific.prompting import list_presets
+from prolific.prompting import build_draft_system, build_draft_user, list_presets
 from prolific.rag import RagIndex
 from prolific.traces import TraceLogger
 
@@ -254,5 +254,98 @@ def build_api(
         if trace_logger is not None:
             trace_logger.delete_job(job_id)
         return {"status": "purged"}
+
+    @router.delete("/jobs/{job_id}/images/{image_id}")
+    def delete_image(job_id: int, image_id: int) -> dict[str, str]:
+        """Suppression fine : image (fichier) + sa ligne trace, sans toucher au reste."""
+        img = next((i for i in db.list_images(job_id) if i["id"] == image_id), None)
+        if img is None:
+            raise HTTPException(status_code=404, detail="image introuvable")
+        if img.get("path") and config.comfyui.output_dir:
+            try:
+                (Path(config.comfyui.output_dir) / img["path"]).unlink(missing_ok=True)
+            except OSError:
+                pass
+        if trace_logger is not None:
+            trace_logger.delete_image(job_id, image_id)
+        db.delete_image(image_id)
+        return {"status": "image_deleted"}
+
+    @router.post("/jobs/preview")
+    def preview_job(payload: JobCreate) -> dict[str, Any]:
+        """Rend le system + user exacts qui seront envoyés (sans appeler le LLM)."""
+        datasets = payload.datasets or []
+        fs = payload.forced_searches
+        if fs is None:
+            fs = 3 if datasets else 0
+        n = payload.n or 1
+        random_terms: list[list[str]] = []
+        if payload.random_tags and (payload.random_datasets or datasets):
+            rds = payload.random_datasets or datasets
+            random_terms = [rag.random_terms(rds, k=payload.random_tags_count) for _ in range(n)]
+        system = build_draft_system(
+            style=payload.style,
+            datasets=datasets,
+            random_terms=random_terms,
+            prompts_dir=orchestrator.prompts_dir,
+            preset=payload.preset,
+        )
+        user = build_draft_user(
+            n=n,
+            theme=payload.theme,
+            orientation=payload.orientation,
+            prompts_dir=orchestrator.prompts_dir,
+        )
+        if fs > 0 and datasets:
+            user += (
+                f"\n\nIMPORTANT : effectue exactement {fs} recherches avec les "
+                f"outils (search_terms, list_categories ou random_term) avant de rédiger les prompts."
+            )
+        return {"system": system, "user": user, "forced_searches": fs}
+
+    @router.get("/jobs/{job_id}/stats")
+    def job_stats(job_id: int) -> dict[str, Any]:
+        """Stats de base d'un job (tokens, durée, tool_calls, tags moyens, images)."""
+        drafts = trace_logger.load_drafts(job_id=job_id) if trace_logger else []
+        tokens = sum((d.get("usage") or {}).get("tokens") or 0 for d in drafts)
+        duration_ms = sum((d.get("usage") or {}).get("duration_ms") or 0 for d in drafts)
+        tool_calls = sum(len(d.get("tool_calls", [])) for d in drafts)
+        prompts = [p for d in drafts for p in d.get("prompts", [])]
+        tags = [t.strip() for p in prompts for t in p.split(",") if t.strip()]
+        images = db.list_images(job_id)
+        return {
+            "job_id": job_id,
+            "draft_batches": len(drafts),
+            "prompts": len(prompts),
+            "tokens": tokens,
+            "duration_ms": duration_ms,
+            "tool_calls": tool_calls,
+            "avg_tags": round(len(tags) / len(prompts), 2) if prompts else 0,
+            "images": {
+                "total": len(images),
+                "done": sum(1 for i in images if i["status"] == "done"),
+                "failed": sum(1 for i in images if i["status"] == "failed"),
+            },
+        }
+
+    @router.get("/stats/theme")
+    def theme_stats(tag: str = "") -> dict[str, Any]:
+        """Agrégats par thème (filtrés par tag si fourni)."""
+        drafts = trace_logger.load_drafts(tag=tag or None) if trace_logger else []
+        agg: dict[str, dict[str, Any]] = {}
+        for d in drafts:
+            theme = d.get("theme") or "(sans thème)"
+            a = agg.setdefault(theme, {"prompts": 0, "tags": 0, "tool_calls": 0, "tokens": 0})
+            prompts = d.get("prompts", [])
+            a["prompts"] += len(prompts)
+            a["tags"] += sum(len([t for t in p.split(",") if t.strip()]) for p in prompts)
+            a["tool_calls"] += len(d.get("tool_calls", []))
+            a["tokens"] += (d.get("usage") or {}).get("tokens") or 0
+        themes = [
+            {**a, "theme": theme, "avg_tags": round(a["tags"] / a["prompts"], 2) if a["prompts"] else 0}
+            for theme, a in agg.items()
+        ]
+        themes.sort(key=lambda x: -x["prompts"])
+        return {"themes": themes}
 
     return router

@@ -412,6 +412,10 @@ class Database:
     def list_images(self, job_id: int) -> list[dict[str, Any]]:
         return self._read_all("SELECT * FROM images WHERE job_id = ? ORDER BY id", (job_id,))
 
+    def delete_image(self, image_id: int) -> None:
+        """Supprime une image précise (ligne DB uniquement)."""
+        self._write("DELETE FROM images WHERE id = ?", (image_id,))
+
     # ── calibration ─────────────────────────────────────────────────
     def get_calibration(self, workflow: str) -> dict[str, Any] | None:
         return self._read_one(
