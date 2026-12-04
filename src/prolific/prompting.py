@@ -136,6 +136,8 @@ def build_draft_user(
     theme: str,
     history: list[str] | None = None,
     orientation: str | None = None,
+    forbidden_tags: list[str] | None = None,
+    visible_prefix: str | None = None,
     prompts_dir: Path = PROMPTS_DIR,
 ) -> str:
     base = _render(load_template("draft_user.txt", prompts_dir), n=n, theme=theme)
@@ -144,6 +146,15 @@ def build_draft_user(
             f"\n\nIMPORTANT : compose TOUS les prompts pour une orientation « {orientation} » "
             f"({_ORIENTATION_HINTS[orientation]}). Indique « {orientation} » UNIQUEMENT dans "
             f"le champ « orientations » du JSON, jamais dans les tags des prompts."
+        )
+    if forbidden_tags:
+        base += (
+            f"\n\nN'utilise JAMAIS ces tags : {', '.join(forbidden_tags)}."
+        )
+    if visible_prefix:
+        base += (
+            f"\n\nCommence CHAQUE prompt par exactement ce préfixe : "
+            f"« {visible_prefix} », puis continue avec les tags."
         )
     if history:
         hint = _render(

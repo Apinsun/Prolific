@@ -50,6 +50,8 @@ class JobCreate(BaseModel):
     draft_only: bool = False
     tag: str | None = None
     max_tokens: int | None = None
+    forbidden_tags: list[str] | None = None
+    visible_prefix: str | None = None
 
 
 def build_api(
@@ -164,6 +166,8 @@ def build_api(
             draft_only=payload.draft_only,
             tag=payload.tag,
             max_tokens=payload.max_tokens,
+            forbidden_tags=payload.forbidden_tags,
+            visible_prefix=payload.visible_prefix,
         )
         return {"job_id": job_id}
 

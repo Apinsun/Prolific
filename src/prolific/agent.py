@@ -40,6 +40,21 @@ def _count_units(prompt: str, style: str) -> int:
     return len(prompt.split())
 
 
+def _strip_forbidden(prompts: list[str], forbidden_tags: list[str] | None) -> list[str]:
+    """Retire post-hoc les tags interdits du positif (filtre dur)."""
+    if not forbidden_tags:
+        return prompts
+    forbidden = {t.strip().lower().replace(" ", "_") for t in forbidden_tags}
+    out: list[str] = []
+    for p in prompts:
+        kept = [
+            t for t in (x.strip() for x in p.split(","))
+            if t and t.lower().replace(" ", "_") not in forbidden
+        ]
+        out.append(", ".join(kept))
+    return out
+
+
 def _fallback_result(tools: list) -> str:
     """Résultat de secours (terme aléatoire) quand un appel d'outil échoue à répétition."""
     random_tool = next((t for t in tools if t.name == "random_term"), None)
@@ -315,6 +330,8 @@ def draft_prompts_agent(
     preset: str | None = None,
     forced_searches: int = 0,
     orientation: str | None = None,
+    forbidden_tags: list[str] | None = None,
+    visible_prefix: str | None = None,
     tool_call_budget: list[int] | None = None,
 ) -> tuple[list[str], list[str | None], list[dict], list[dict], dict[str, Any]]:
     """Rédige `n` prompts via une boucle LLM↔outils, puis raffine si trop courts.
@@ -328,7 +345,9 @@ def draft_prompts_agent(
         preset=preset,
     )
     user = build_draft_user(
-        n=n, theme=theme, history=history, orientation=orientation, prompts_dir=prompts_dir,
+        n=n, theme=theme, history=history, orientation=orientation,
+        forbidden_tags=forbidden_tags, visible_prefix=visible_prefix,
+        prompts_dir=prompts_dir,
     )
     # recherches forcées : uniquement si des outils RAG sont disponibles
     # (sinon le modèle serait poussé à appeler des outils inexistants → boucle)
@@ -401,4 +420,5 @@ def draft_prompts_agent(
             if idx < len(prompts):
                 prompts[idx] = new_p
 
+    prompts = _strip_forbidden(prompts, forbidden_tags)
     return prompts, orientations, tool_calls_log, _to_conversation(messages), usage_acc

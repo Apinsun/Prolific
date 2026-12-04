@@ -113,6 +113,8 @@ _COLUMN_MIGRATIONS = [
     ("jobs", "tag", "TEXT"),
     ("jobs", "max_tokens", "INTEGER"),
     ("jobs", "state", "TEXT NOT NULL DEFAULT 'queued'"),
+    ("jobs", "forbidden_tags", "TEXT"),
+    ("jobs", "visible_prefix", "TEXT"),
 ]
 
 
@@ -202,6 +204,8 @@ class Database:
         draft_only: bool = False,
         tag: str | None = None,
         max_tokens: int | None = None,
+        forbidden_tags: list[str] | None = None,
+        visible_prefix: str | None = None,
         images_target: int | None = None,
     ) -> int:
         now = _now()
@@ -213,10 +217,10 @@ class Database:
                 random_tags, random_tags_count, model, filename_prefix, draft_batch_size,
                 enable_traces, preset, forced_searches, test_mode, random_datasets,
                 draft_only, tag,
-                max_tokens,
+                max_tokens, forbidden_tags, visible_prefix,
                 images_target, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 json.dumps(objective),
                 theme,
@@ -245,6 +249,8 @@ class Database:
                 int(draft_only),
                 tag,
                 max_tokens,
+                json.dumps(forbidden_tags or []),
+                visible_prefix,
                 images_target,
                 now,
                 now,

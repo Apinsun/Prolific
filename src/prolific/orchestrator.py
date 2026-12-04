@@ -81,6 +81,8 @@ class OrchestratorState(TypedDict, total=False):
     draft_only: bool
     tag: str | None
     max_tokens: int | None
+    forbidden_tags: list[str] | None
+    visible_prefix: str | None
 
     # état d'exécution (construit au fil du graphe)
     batch_size: int
@@ -280,6 +282,8 @@ class Orchestrator:
                 preset=state.get("preset"),
                 forced_searches=state.get("forced_searches", 0),
                 orientation=state.get("orientation"),
+                forbidden_tags=state.get("forbidden_tags"),
+                visible_prefix=state.get("visible_prefix"),
                 tool_call_budget=tool_call_budget,
             )
         except Exception as exc:  # noqa: BLE001
@@ -306,6 +310,8 @@ class Orchestrator:
                 preset=state.get("preset"),
                 forced_searches=state.get("forced_searches", 0),
                 orientation=state.get("orientation"),
+                forbidden_tags=state.get("forbidden_tags"),
+                visible_prefix=state.get("visible_prefix"),
                 tool_call_budget=tool_call_budget,
             )
 
@@ -812,6 +818,8 @@ class Orchestrator:
         draft_only: bool = False,
         tag: str | None = None,
         max_tokens: int | None = None,
+        forbidden_tags: list[str] | None = None,
+        visible_prefix: str | None = None,
     ) -> int:
         """Crée un job en base et l'enfile dans la file FIFO. Retourne job_id."""
         entry = self.manifest.get(workflow, {})
@@ -849,6 +857,8 @@ class Orchestrator:
             draft_only=draft_only,
             tag=tag,
             max_tokens=max_tokens,
+            forbidden_tags=forbidden_tags,
+            visible_prefix=visible_prefix,
             images_target=images_target,
         )
         self.db.update_job(job_id, status="queued")
@@ -886,6 +896,8 @@ class Orchestrator:
             "draft_only": draft_only,
             "tag": tag,
             "max_tokens": max_tokens,
+            "forbidden_tags": forbidden_tags,
+            "visible_prefix": visible_prefix,
         }
 
         self._stop_events[job_id] = threading.Event()

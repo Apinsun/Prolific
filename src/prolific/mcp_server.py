@@ -124,6 +124,8 @@ def build_mcp(
         draft_only: bool = False,
         tag: str | None = None,
         max_tokens: int | None = None,
+        forbidden_tags: list[str] | None = None,
+        visible_prefix: str | None = None,
     ) -> int:
         """Crée et lance un job de génération.
 
@@ -201,6 +203,8 @@ def build_mcp(
             draft_only=draft_only,
             tag=tag,
             max_tokens=max_tokens,
+            forbidden_tags=forbidden_tags,
+            visible_prefix=visible_prefix,
         )
 
     @mcp.tool()

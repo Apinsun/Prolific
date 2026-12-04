@@ -1,0 +1,3 @@
+     281 drafts.jsonl
+    3151 images.jsonl
+    3432 total
