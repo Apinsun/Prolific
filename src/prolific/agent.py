@@ -56,6 +56,68 @@ def _strip_forbidden(prompts: list[str], forbidden_tags: list[str] | None) -> li
     return out
 
 
+# correspondances mot → tag danbooru pour les concepts courants non triviaux
+# (le RAG n'indexe pas les tags de genre/compte comme 1girl/1boy)
+_COMMON_TAG_ALIASES = {
+    "female": "1girl",
+    "male": "1boy",
+    "girl": "1girl",
+    "boy": "1boy",
+    "woman": "1girl",
+    "man": "1boy",
+    "women": "multiple_girls",
+    "men": "multiple_boys",
+}
+
+
+def _suggest_tags(rag: Any, tag: str) -> list[str]:
+    """Suggestions pour un tag invalide : alias connus + recherche RAG mot à mot
+    (hors wiki dump danbooru), en filtrant les noms de personnages `_(source)`."""
+    if rag is None:
+        return []
+    datasets = [d for d in rag.list_datasets() if d != "danbooru"]
+    words = [w for w in tag.replace("_", " ").split() if w]
+    suggs: list[str] = []
+    seen: set[str] = set()
+
+    def add(term: str | None) -> None:
+        if term and term not in seen and "_(" not in term:
+            seen.add(term)
+            suggs.append(term)
+
+    # 1. mots avec alias connu (female → 1girl, etc.)
+    for word in words:
+        alias = _COMMON_TAG_ALIASES.get(word.lower())
+        if alias:
+            add(alias)
+
+    # 2. recherche RAG mot à mot (en sautant les mots déjà résolus par alias)
+    for word in words:
+        if word.lower() in _COMMON_TAG_ALIASES:
+            continue
+        if len(suggs) >= 3:
+            break
+        try:
+            for r in rag.search(word, datasets=datasets, top_k=2):
+                if len(suggs) >= 3:
+                    break
+                add(r.get("term"))
+        except Exception:  # noqa: BLE001
+            pass
+
+    # 3. dernier recours : le tag complet
+    if len(suggs) < 3:
+        try:
+            for r in rag.search(tag, datasets=datasets, top_k=3):
+                if len(suggs) >= 3:
+                    break
+                add(r.get("term"))
+        except Exception:  # noqa: BLE001
+            pass
+
+    return suggs[:3]
+
+
 def _check_and_correct_tags(
     llm: Any,
     tools: list,
@@ -64,6 +126,7 @@ def _check_and_correct_tags(
     orientations: list[str | None],
     style: str,
     *,
+    rag: Any = None,
     visible_prefix: str | None = None,
     positive_prefix: str | None = None,
     positive_suffix: str | None = None,
@@ -103,26 +166,19 @@ def _check_and_correct_tags(
     if not invalid:
         return prompts, orientations
 
-    # suggestions RAG (3 termes max, sans définitions)
-    search_tool = next((t for t in tools if t.name == "search_terms"), None)
+    # suggestions RAG (recherche sur TOUS les datasets, pas seulement ceux du job)
     suggestions: dict[str, list[str]] = {}
-    if search_tool is not None:
-        for tag in invalid:
-            try:
-                data = json.loads(str(search_tool.invoke({"concept": tag, "top_k": 3})))
-                suggs = [
-                    x.get("term") for x in data
-                    if isinstance(x, dict) and x.get("term")
-                ][:3]
-                if suggs:
-                    suggestions[tag] = suggs
-            except Exception:  # noqa: BLE001
-                pass
+    for tag in invalid:
+        suggs = _suggest_tags(rag, tag)
+        if suggs:
+            suggestions[tag] = suggs
 
     lines = []
     for tag in invalid:
-        sugg = ", ".join(suggestions.get(tag, [])) or "…"
-        lines.append(f"- « {tag} » → {sugg}")
+        if suggestions.get(tag):
+            lines.append(f"- « {tag} » → {', '.join(suggestions[tag])}")
+        else:
+            lines.append(f"- « {tag} »")
     correction = (
         "Certains tags n'existent pas dans la base danbooru. Remplace-les par des tags valides :\n"
         + "\n".join(lines)
@@ -425,6 +481,7 @@ def draft_prompts_agent(
     positive_prefix: str | None = None,
     positive_suffix: str | None = None,
     check_tags: bool = True,
+    rag: Any = None,
     tool_call_budget: list[int] | None = None,
 ) -> tuple[list[str], list[str | None], list[dict], list[dict], dict[str, Any]]:
     """Rédige `n` prompts via une boucle LLM↔outils, puis raffine si trop courts.
@@ -518,6 +575,7 @@ def draft_prompts_agent(
     if check_tags and style == "tags" and prompts:
         prompts, orientations = _check_and_correct_tags(
             llm, tools, messages, prompts, orientations, style,
+            rag=rag,
             visible_prefix=visible_prefix,
             positive_prefix=positive_prefix,
             positive_suffix=positive_suffix,

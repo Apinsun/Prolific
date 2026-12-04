@@ -312,6 +312,7 @@ class Orchestrator:
                     self.config.check_tags
                     if state.get("check_tags") is None else state["check_tags"]
                 ),
+                rag=self.rag,
                 tool_call_budget=tool_call_budget,
             )
         except Exception as exc:  # noqa: BLE001
@@ -346,6 +347,7 @@ class Orchestrator:
                     self.config.check_tags
                     if state.get("check_tags") is None else state["check_tags"]
                 ),
+                rag=self.rag,
                 tool_call_budget=tool_call_budget,
             )
 
