@@ -70,14 +70,21 @@ ici ET dans le code.
 
 ## Message de correction (CONTRAT figé — va dans les traces)
 
-Format exact (le finetune s'alignera dessus) :
+Format exact (le finetune s'alignera dessus). **Les suggestions sont automatiques et
+NON impératives** : le modèle doit juger de leur pertinence, pas les recopier :
 
 ```
-Certains tags n'existent pas dans la base danbooru. Remplace-les par des tags valides :
+Certains tags n'existent pas dans la base danbooru : « <tag invalide> », …
+
+Suggestions AUTOMATIQUES (approximatives — à toi de juger de leur pertinence) :
 - « <tag invalide> » → <sugg1>, <sugg2>, <sugg3>
-- ...
-Réponds UNIQUEMENT avec le JSON complet corrigé : garde tous les tags valides inchangés,
-remplace uniquement les tags invalides, même nombre de prompts, même ordre.
+- …
+
+Réponds UNIQUEMENT avec le JSON complet corrigé :
+- remplace CHAQUE tag invalide par un tag valide et PERTINENT pour le thème ;
+- tu peux utiliser une suggestion, l'adapter, ou choisir toi-même un tag valide plus approprié ;
+- ne réutilise JAMAIS un tag invalide ;
+- garde tous les tags valides inchangés, même nombre de prompts, même ordre.
 ```
 
 ## Traces

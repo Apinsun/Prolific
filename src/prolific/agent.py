@@ -164,11 +164,18 @@ def _check_and_correct_tags(
             lines.append(f"- « {tag} » → {', '.join(suggestions[tag])}")
         else:
             lines.append(f"- « {tag} »")
+    invalid_list = ", ".join(f"« {tag} »" for tag in invalid)
     correction = (
-        "Certains tags n'existent pas dans la base danbooru. Remplace-les par des tags valides :\n"
+        f"Certains tags n'existent pas dans la base danbooru : {invalid_list}\n"
+        "\n"
+        "Suggestions AUTOMATIQUES (approximatives — à toi de juger de leur pertinence) :\n"
         + "\n".join(lines)
-        + "\nRéponds UNIQUEMENT avec le JSON complet corrigé : garde tous les tags valides "
-          "inchangés, remplace uniquement les tags invalides, même nombre de prompts, même ordre."
+        + "\n\n"
+        "Réponds UNIQUEMENT avec le JSON complet corrigé :\n"
+        "- remplace CHAQUE tag invalide par un tag valide et PERTINENT pour le thème ;\n"
+        "- tu peux utiliser une suggestion, l'adapter, ou choisir toi-même un tag valide plus approprié ;\n"
+        "- ne réutilise JAMAIS un tag invalide ;\n"
+        "- garde tous les tags valides inchangés, même nombre de prompts, même ordre."
     )
     messages.append(HumanMessage(content=correction))
     logger.info("%s\n%s", _hr("CORRECTION TAGS — envoyé au LLM"), correction)
