@@ -49,17 +49,32 @@ On peut combiner hiérarchie et multi-catégories : `oeil>tête>corps|regard`.
 
 ## Étapes
 
-1. Déposez le fichier `.csv` dans le dossier `datasets/`.
-2. Indexez-le :
+1. Déposez le fichier `.csv` dans le dossier `datasets/` (ou dans un **sous-dossier**,
+   ex. `datasets/danbooru_organised/attire/eyewear.csv`).
+2. Indexez-le (l'indexation est **récursive**) :
    ```bash
    ./scripts/index_datasets.sh
    ```
-3. Le dataset apparaît dans l'UI (cases à cocher « Datasets RAG »).
+3. Le dataset apparaît dans l'UI (arbre « Datasets RAG ») et dans le MCP.
+
+### Sous-dossiers (organisation en arborescence)
+
+Les CSV peuvent être rangés dans des sous-dossiers. L'**id de dataset** devient alors
+son **chemin relatif** sans extension :
+
+```
+datasets/danbooru_organised/attire/eyewear.csv  →  danbooru_organised/attire/eyewear
+```
+
+- L'UI affiche un **arbre dépliable** : cocher un dossier = cocher tous ses CSV
+  enfants ; on peut le déplier pour décocher certains CSV à la main.
+- Le MCP (`list_datasets`) renvoie le même arbre ; `search_terms(dataset=…)` accepte
+  soit un **fichier** (un CSV), soit un **dossier** (tous ses CSV enfants).
 
 ## Remarques
 
-- Le **nom du dataset** = le nom du fichier sans l'extension
-  (`vetements.csv` → `vetements`).
+- Le **nom du dataset** = le chemin relatif sans l'extension
+  (`vetements.csv` → `vetements`, `attire/eyewear.csv` → `attire/eyewear`).
 - Après avoir **modifié** un CSV, relancez le script pour réindexer.
 - Privilégiez des définitions courtes (1 à 2 phrases) : ce sont elles qui sont utilisées
   pour la recherche de similarité.

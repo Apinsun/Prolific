@@ -32,7 +32,7 @@ workflows/*
 config.yaml
 
 # ==== Datasets (CSVs source du RAG — données utilisateur) ====
-datasets/*.csv
+datasets/**/*.csv
 
 # ==== OS ====
 .DS_Store

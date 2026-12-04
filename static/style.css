@@ -94,6 +94,11 @@ fieldset label.inline { margin-bottom: 6px; }
 }
 .check input { width: auto; margin: 0; }
 
+.ds-tree { margin-top: 6px; max-height: 340px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.ds-dir { display: flex; align-items: center; gap: 4px; margin: 2px 0; }
+.ds-toggle { cursor: pointer; user-select: none; width: 14px; display: inline-block; color: var(--muted, #8b93a1); font-size: 11px; }
+.ds-children { margin: 0; }
+
 button {
   background: var(--accent);
   color: #0d0f13;

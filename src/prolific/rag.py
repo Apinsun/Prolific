@@ -36,8 +36,17 @@ class RagIndex:
         self.client = chromadb.PersistentClient(path=str(chroma_dir))
 
     @staticmethod
+    def _encode_dataset_id(dataset: str) -> str:
+        """Encode un id de dataset (chemin relatif avec `/`) en nom ChromaDB valide."""
+        return dataset.replace("/", "__")
+
+    @staticmethod
+    def _decode_dataset_id(name: str) -> str:
+        return name.replace("__", "/")
+
+    @staticmethod
     def _collection_name(dataset: str) -> str:
-        return f"rag_{dataset}"
+        return f"rag_{RagIndex._encode_dataset_id(dataset)}"
 
     # ── indexation ──────────────────────────────────────────────────────
     def index_csv(
@@ -88,11 +97,17 @@ class RagIndex:
         return len(terms)
 
     def index_all(self, datasets_dir: Path) -> list[str]:
-        """Indexe tous les CSV d'un dossier. Retourne les noms de datasets indexés."""
+        """Indexe tous les CSV (récursif). Retourne les ids de datasets indexés.
+
+        L'id d'un dataset = son chemin relatif à `datasets_dir`, sans extension,
+        avec `/` (ex. `danbooru_organised/attire/accessories`).
+        """
         indexed: list[str] = []
-        for csv_path in sorted(datasets_dir.glob("*.csv")):
-            self.index_csv(csv_path, dataset=csv_path.stem)
-            indexed.append(csv_path.stem)
+        for csv_path in sorted(datasets_dir.rglob("*.csv")):
+            rel = csv_path.relative_to(datasets_dir)
+            dataset_id = str(rel.with_suffix("")).replace("\\", "/")
+            self.index_csv(csv_path, dataset=dataset_id)
+            indexed.append(dataset_id)
         return indexed
 
     # ── recherche ───────────────────────────────────────────────────────
@@ -114,6 +129,8 @@ class RagIndex:
 
         if datasets is None:
             datasets = self.list_datasets()
+        else:
+            datasets = self._expand_datasets(datasets)
 
         def run(filter_category: str | None) -> list[dict[str, Any]]:
             results: list[dict[str, Any]] = []
@@ -195,12 +212,78 @@ class RagIndex:
 
     # ── utilitaires ─────────────────────────────────────────────────────
     def list_datasets(self) -> list[str]:
+        """Ids des datasets indexés (chemins relatifs avec `/`)."""
         prefix = "rag_"
         return sorted(
-            c.name[len(prefix) :]
+            RagIndex._decode_dataset_id(c.name[len(prefix) :])
             for c in self.client.list_collections()
-            if c.name.startswith(prefix)
+            if c.name.startswith(prefix) and c.name != "rag_whitelist"
         )
+
+    def _expand_datasets(self, datasets: list[str]) -> list[str]:
+        """Remplace les ids de dossier par leurs datasets enfants (préfixe + `/`).
+
+        Un id de dossier (`danbooru_organised/attire`) devient tous ses CSV enfants ;
+        un id de fichier est conservé tel quel.
+        """
+        all_ids = self.list_datasets()
+        expanded: list[str] = []
+        for d in datasets:
+            if d in all_ids:
+                expanded.append(d)
+            else:
+                children = [x for x in all_ids if x.startswith(d + "/")]
+                expanded.extend(children or [d])
+        seen: set[str] = set()
+        out: list[str] = []
+        for d in expanded:
+            if d not in seen:
+                seen.add(d)
+                out.append(d)
+        return out
+
+    def dataset_tree(self) -> list[dict[str, Any]]:
+        """Arbre des datasets (dossiers → fichiers) pour l'UI et le MCP.
+
+        Retourne une liste de nœuds : {name, id, type: 'dir'|'file', children?}.
+        L'id d'un dossier est son chemin (`danbooru_organised/attire`) ; l'id d'un
+        fichier est son chemin complet. Sélectionner un dossier = sélectionner tous
+        ses fichiers descendants.
+        """
+        ids = self.list_datasets()
+        root: dict[str, Any] = {}
+        for ds in ids:
+            parts = ds.split("/")
+            node = root
+            for i, part in enumerate(parts):
+                if i == len(parts) - 1:
+                    node.setdefault(part, None)  # feuille (fichier)
+                else:
+                    child = node.get(part)
+                    if not isinstance(child, dict):
+                        child = {}
+                        node[part] = child
+                    node = child
+
+        def to_list(node: dict[str, Any], prefix: str) -> list[dict[str, Any]]:
+            out: list[dict[str, Any]] = []
+            for name in sorted(node):
+                val = node[name]
+                node_id = f"{prefix}/{name}" if prefix else name
+                if isinstance(val, dict):
+                    out.append(
+                        {
+                            "name": name,
+                            "id": node_id,
+                            "type": "dir",
+                            "children": to_list(val, node_id),
+                        }
+                    )
+                else:
+                    out.append({"name": name, "id": node_id, "type": "file"})
+            return out
+
+        return to_list(root, "")
 
     def list_categories(self, datasets: list[str] | None = None) -> dict:
         """Arbre des catégories (général → spécifique) des datasets (tous si None).
@@ -210,6 +293,8 @@ class RagIndex:
         """
         if datasets is None:
             datasets = self.list_datasets()
+        else:
+            datasets = self._expand_datasets(datasets)
         paths: list[list[str]] = []
         for dataset in datasets:
             try:
@@ -254,6 +339,8 @@ class RagIndex:
         """Tire jusqu'à k termes distincts (optionnellement dans une catégorie)."""
         if datasets is None:
             datasets = self.list_datasets()
+        else:
+            datasets = self._expand_datasets(datasets)
         terms: list[str] = []
         for dataset in datasets:
             try:

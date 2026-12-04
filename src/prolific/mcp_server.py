@@ -57,9 +57,14 @@ def build_mcp(
         ]
 
     @mcp.tool()
-    def list_datasets() -> list[str]:
-        """Liste les datasets RAG indexés (interrogeables via search_terms)."""
-        return rag.list_datasets()
+    def list_datasets() -> list[dict[str, Any]]:
+        """Arbre des datasets RAG indexés (dossiers → fichiers).
+
+        Chaque nœud a un `id` (chemin) et un `type` (`dir` ou `file`). Un dossier
+        peut être passé à `dataset` (search_terms/random_term) pour cibler tous ses
+        CSV enfants ; un fichier cible un seul CSV.
+        """
+        return rag.dataset_tree()
 
     @mcp.tool()
     def search_terms(
@@ -72,7 +77,8 @@ def build_mcp(
 
         Args:
             concept: Concept ou description en langage naturel.
-            dataset: Nom d'un dataset précis (optionnel ; tous sinon).
+            dataset: Id de dataset (fichier) ou de dossier (tous ses CSV enfants),
+                tel que renvoyé par list_datasets. Optionnel ; tous sinon.
             top_k: Nombre maximum de résultats.
             category: Catégorie optionnelle pour filtrer (voir list_categories).
         """

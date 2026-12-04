@@ -113,6 +113,7 @@ def build_api(
             ],
             "models": models,
             "datasets": rag.list_datasets(),
+            "dataset_tree": rag.dataset_tree(),
             "styles": STYLES,
             "orientations": ORIENTATIONS,
             "presets": list_presets(orchestrator.prompts_dir),

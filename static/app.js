@@ -60,12 +60,10 @@ async function loadConfig() {
   fillSelect($('#workflow'), cfg.workflows.map((w) => ({ value: w.name, label: `${w.name} — ${w.style}` })));
   fillSelect($('#model'), [{ value: '', label: '— défaut config —' }, ...cfg.models.map((m) => ({ value: m, label: m }))]);
   fillSelect($('#preset'), [{ value: '', label: '— défaut (draft_system.txt) —' }, ...(cfg.presets || []).map((p) => ({ value: p, label: p }))]);
-  $('#datasets').innerHTML = cfg.datasets.length
-    ? cfg.datasets.map((d) => `<label class="check"><input type="checkbox" name="dataset" value="${d}"> ${escapeHtml(d)}</label>`).join('')
-    : '<em>Aucun dataset indexé.</em>';
-  $('#random_datasets').innerHTML = cfg.datasets.length
-    ? cfg.datasets.map((d) => `<label class="check"><input type="checkbox" name="random_dataset" value="${d}"> ${escapeHtml(d)}</label>`).join('')
-    : '<em>Aucun dataset indexé.</em>';
+  $('#datasets').innerHTML = '';
+  $('#random_datasets').innerHTML = '';
+  renderDatasetTree($('#datasets'), cfg.dataset_tree || [], 'dataset');
+  renderDatasetTree($('#random_datasets'), cfg.dataset_tree || [], 'random_dataset');
 
   const anyRandomSource = () =>
     document.querySelectorAll('input[name="dataset"]:checked').length > 0 ||
@@ -209,6 +207,76 @@ function resetJobs() {
 /* — copie des paramètres d'un job vers le formulaire — */
 function setCheckboxes(sel, values) {
   document.querySelectorAll(sel).forEach((c) => { c.checked = values.includes(c.value); });
+  // rafraîchit l'état tri-state des dossiers
+  document.querySelectorAll('.ds-tree').forEach((container) => {
+    if (container.querySelector(sel)) updateDirStates(container);
+  });
+}
+
+/* — arbre des datasets (dossiers dépliables + feuilles) — */
+function renderDatasetTree(container, nodes, inputName) {
+  container.dataset.input = inputName;
+  if (!nodes || !nodes.length) {
+    container.innerHTML = '<em>Aucun dataset indexé.</em>';
+    return;
+  }
+  container.innerHTML = nodes.map((n) => renderDatasetNode(n, inputName, 0)).join('');
+
+  // dépliage / repli d'un dossier
+  container.querySelectorAll('.ds-toggle').forEach((t) => {
+    t.addEventListener('click', () => {
+      const children = container.querySelector(`[data-children="${t.dataset.toggle}"]`);
+      if (children) {
+        children.hidden = !children.hidden;
+        t.textContent = children.hidden ? '▸' : '▾';
+      }
+    });
+  });
+
+  // cocher/décocher un dossier = propage à tous ses CSV enfants
+  container.querySelectorAll('input[data-dir]').forEach((cb) => {
+    cb.addEventListener('change', () => {
+      const prefix = cb.dataset.dir + '/';
+      container.querySelectorAll(`input[name="${inputName}"]`).forEach((l) => {
+        if (l.value.startsWith(prefix)) l.checked = cb.checked;
+      });
+      updateDirStates(container);
+      container.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  });
+
+  // une feuille cochée/décochée rafraîchit l'état tri-state des dossiers
+  container.querySelectorAll(`input[name="${inputName}"]`).forEach((l) => {
+    l.addEventListener('change', () => updateDirStates(container));
+  });
+
+  updateDirStates(container);
+}
+
+function renderDatasetNode(node, inputName, depth) {
+  const pad = `padding-left:${depth * 16}px;`;
+  if (node.type === 'file') {
+    return `<label class="check" style="${pad}"><input type="checkbox" name="${inputName}" value="${escapeHtml(node.id)}"> ${escapeHtml(node.name)}</label>`;
+  }
+  return `<div class="ds-dir" style="${pad}">`
+    + `<span class="ds-toggle" data-toggle="${escapeHtml(node.id)}">▸</span>`
+    + `<label class="check"><input type="checkbox" data-dir="${escapeHtml(node.id)}"> ${escapeHtml(node.name)}/</label></div>`
+    + `<div class="ds-children" data-children="${escapeHtml(node.id)}" hidden>`
+    + (node.children || []).map((c) => renderDatasetNode(c, inputName, depth + 1)).join('')
+    + '</div>';
+}
+
+function updateDirStates(container) {
+  const inputName = container.dataset.input;
+  if (!inputName) return;
+  container.querySelectorAll('input[data-dir]').forEach((cb) => {
+    const prefix = cb.dataset.dir + '/';
+    const leaves = [...container.querySelectorAll(`input[name="${inputName}"]`)]
+      .filter((l) => l.value.startsWith(prefix));
+    const checked = leaves.filter((l) => l.checked).length;
+    cb.checked = leaves.length > 0 && checked === leaves.length;
+    cb.indeterminate = checked > 0 && checked < leaves.length;
+  });
 }
 
 async function copyJobParams(id) {
