@@ -299,6 +299,8 @@ def build_mcp(
         random_datasets: list[str] | None = None,
         n: int = 5,
         orientation: str = "auto",
+        forbidden_tags: list[str] | None = None,
+        visible_prefix: str | None = None,
     ) -> dict[str, Any]:
         """Rend le system + user exacts qui seraient envoyés (sans appeler le LLM)."""
         datasets = datasets or []
@@ -315,6 +317,7 @@ def build_mcp(
         )
         user = build_draft_user(
             n=n, theme=theme, orientation=orientation,
+            forbidden_tags=forbidden_tags, visible_prefix=visible_prefix,
             prompts_dir=orchestrator.prompts_dir,
         )
         if fs > 0 and datasets:

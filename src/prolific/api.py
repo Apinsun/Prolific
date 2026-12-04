@@ -298,6 +298,8 @@ def build_api(
             n=n,
             theme=payload.theme,
             orientation=payload.orientation,
+            forbidden_tags=payload.forbidden_tags,
+            visible_prefix=payload.visible_prefix,
             prompts_dir=orchestrator.prompts_dir,
         )
         if fs > 0 and datasets:
