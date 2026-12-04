@@ -13,6 +13,16 @@ let jobsSearch = '';
 let jobsStatus = '';
 let searchTimer = null;
 
+const STATE_LABELS = {
+  queued: 'En file',
+  drafting: 'Rédaction…',
+  generating: 'Génération…',
+  done: 'Terminé',
+  failed: 'Échoué',
+  cancelled: 'Annulé',
+  paused: 'En pause',
+};
+
 async function api(path, opts) {
   const res = await fetch('/api' + path, opts);
   if (!res.ok) {
@@ -30,6 +40,19 @@ function escapeHtml(s) {
 
 function fillSelect(sel, items) {
   sel.innerHTML = items.map((i) => `<option value="${i.value}">${escapeHtml(i.label)}</option>`).join('');
+}
+
+/* — libellés / badges — */
+function stateLabel(job) {
+  return STATE_LABELS[job.state] || STATE_LABELS[job.status] || (job.status ?? '—');
+}
+
+function tagBadge(tag) {
+  if (!tag) return '';
+  if (tag.startsWith('eval:')) return '<span class="badge tag-eval">eval</span>';
+  if (tag.startsWith('campaign:')) return '<span class="badge tag-campaign">campaign</span>';
+  if (tag === 'prod' || tag === 'dev') return `<span class="badge tag-${tag}">${tag}</span>`;
+  return `<span class="badge tag-generic">${escapeHtml(tag)}</span>`;
 }
 
 async function loadConfig() {
@@ -54,10 +77,15 @@ async function loadConfig() {
   $('#random_datasets').addEventListener('change', refreshRandomState);
 }
 
+function csvToList(value) {
+  return String(value || '').split(',').map((s) => s.trim()).filter(Boolean);
+}
+
 function formToPayload() {
   const objectiveType = document.querySelector('input[name="objective_type"]:checked').value;
   const datasets = [...document.querySelectorAll('input[name="dataset"]:checked')].map((c) => c.value);
   const random_datasets = [...document.querySelectorAll('input[name="random_dataset"]:checked')].map((c) => c.value);
+  const jaccardSel = $('#jaccard_enabled').value;
   return {
     theme: $('#theme').value.trim(),
     workflow: $('#workflow').value,
@@ -73,10 +101,14 @@ function formToPayload() {
     swap_vram: $('#swap_vram').checked,
     positive_suffix: $('#positive_suffix').value.trim() || null,
     positive_prefix: $('#positive_prefix').value.trim() || null,
+    visible_prefix: $('#visible_prefix').value.trim() || null,
+    forbidden_tags: csvToList($('#forbidden_tags').value),
     negative: $('#negative').value.trim() || null,
     filename_prefix: $('#filename_prefix').value.trim() || null,
     draft_batch_size: $('#draft_batch_size').value ? parseInt($('#draft_batch_size').value, 10) : null,
     temperature: $('#temperature').value ? parseFloat($('#temperature').value) : null,
+    max_tokens: $('#max_tokens').value ? parseInt($('#max_tokens').value, 10) : null,
+    repeat_penalty: $('#repeat_penalty').value ? parseFloat($('#repeat_penalty').value) : null,
     batch: parseInt($('#batch').value, 10) || 1,
     min_words: parseInt($('#min_words').value, 10) || 0,
     random_tags: datasets.length > 0 || random_datasets.length > 0,
@@ -86,20 +118,27 @@ function formToPayload() {
     test_mode: $('#test_mode').checked,
     draft_only: $('#draft_only').checked,
     tag: $('#tag').value.trim() || null,
-    forced_searches: parseInt($('#forced_searches').value, 10) || 0,
+    forced_searches: $('#forced_searches').value ? parseInt($('#forced_searches').value, 10) : null,
+    jaccard_enabled: jaccardSel === '' ? null : jaccardSel === 'true',
+    jaccard_threshold: $('#jaccard_threshold').value ? parseFloat($('#jaccard_threshold').value) : null,
+    max_regenerations: $('#max_regenerations').value ? parseInt($('#max_regenerations').value, 10) : null,
   };
 }
 
+/* — liste des jobs — */
 function renderJobList(jobs) {
-  return jobs.map((j) => `
-    <li class="job" data-id="${j.id}">
+  return jobs.map((j) => {
+    const current = j.id === currentJobId ? ' current' : '';
+    return `
+    <li class="job${current}" data-id="${j.id}">
       <span class="job-id">#${j.id}</span>
-      <span class="job-theme">${escapeHtml(j.theme)}</span>
+      <span class="job-theme">${escapeHtml(j.theme)} ${tagBadge(j.tag)}</span>
       <span class="job-progress">${j.images_done}/${j.images_target ?? '—'}</span>
-      <span class="badge ${j.status}">${j.status}</span>
+      <span class="badge state-${j.state ?? j.status}">${stateLabel(j)}</span>
       <button type="button" class="reuse-btn ghost" data-id="${j.id}" title="Copier les paramètres dans le formulaire">Réutiliser</button>
     </li>
-  `).join('');
+  `;
+  }).join('');
 }
 
 function bindJobList() {
@@ -151,6 +190,11 @@ function resetJobs() {
   refreshJobs();
 }
 
+/* — copie des paramètres d'un job vers le formulaire — */
+function setCheckboxes(sel, values) {
+  document.querySelectorAll(sel).forEach((c) => { c.checked = values.includes(c.value); });
+}
+
 async function copyJobParams(id) {
   const job = await api('/jobs/' + id);
   $('#theme').value = job.theme ?? '';
@@ -168,13 +212,9 @@ async function copyJobParams(id) {
   else $('#n').value = obj.n ?? 10;
 
   const datasets = job.datasets || [];
-  document.querySelectorAll('input[name="dataset"]').forEach((c) => {
-    c.checked = datasets.includes(c.value);
-  });
+  setCheckboxes('input[name="dataset"]', datasets);
   const randomDatasets = job.random_datasets || [];
-  document.querySelectorAll('input[name="random_dataset"]').forEach((c) => {
-    c.checked = randomDatasets.includes(c.value);
-  });
+  setCheckboxes('input[name="random_dataset"]', randomDatasets);
   $('#test_mode').checked = !!job.test_mode;
   $('#draft_only').checked = !!job.draft_only;
   $('#tag').value = job.tag ?? '';
@@ -185,19 +225,27 @@ async function copyJobParams(id) {
   $('#enable_traces').checked = job.enable_traces == null ? true : !!job.enable_traces;
   $('#positive_suffix').value = job.positive_suffix ?? '';
   $('#positive_prefix').value = job.positive_prefix ?? '';
+  $('#visible_prefix').value = job.visible_prefix ?? '';
+  $('#forbidden_tags').value = (job.forbidden_tags || []).join(', ');
   $('#negative').value = job.negative ?? '';
   $('#filename_prefix').value = job.filename_prefix ?? '';
   $('#draft_batch_size').value = job.draft_batch_size ?? '';
-  $('#forced_searches').value = job.forced_searches ?? 0;
+  $('#forced_searches').value = job.forced_searches ?? '';
   $('#batch').value = job.batch ?? 1;
   $('#min_words').value = job.min_words ?? 0;
   $('#temperature').value = job.temperature ?? '';
+  $('#max_tokens').value = job.max_tokens ?? '';
+  $('#repeat_penalty').value = job.repeat_penalty ?? '';
   $('#seed').value = job.seed ?? '';
+  $('#jaccard_enabled').value = job.jaccard_enabled == null ? '' : (job.jaccard_enabled ? 'true' : 'false');
+  $('#jaccard_threshold').value = job.jaccard_threshold ?? '';
+  $('#max_regenerations').value = job.max_regenerations ?? '';
 
   updateTemperatureHint();
   document.getElementById('panel-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+/* — paramètres d'un job — */
 function renderJobParams(job) {
   const fmt = (v) => (v == null || v === '' ? '—' : escapeHtml(String(v)));
   const yn = (v) => (v ? 'oui' : 'non');
@@ -221,18 +269,25 @@ function renderJobParams(job) {
     ['Swap VRAM', yn(job.swap_vram)],
     ['Batch (images par prompt)', fmt(job.batch)],
     ['Taille du lot de rédaction', job.draft_batch_size != null ? job.draft_batch_size : 'tout en un appel'],
-    ['Recherches forcées', job.forced_searches ?? 0],
+    ['Recherches forcées', job.forced_searches ?? 'auto'],
     ['Longueur min', fmt(job.min_words)],
-    ['Mots aléatoires (RAG)', yn(job.random_tags)],
     ['Mots aléatoires (nb)', job.random_tags_count != null ? job.random_tags_count : 15],
+    ['Préfixe visible', fmt(job.visible_prefix)],
+    ['Tags interdits', (job.forbidden_tags || []).length ? escapeHtml(job.forbidden_tags.join(', ')) : '—'],
     ['Préfixe positif', fmt(job.positive_prefix)],
     ['Suffixe positif', fmt(job.positive_suffix)],
     ['Négatif', fmt(job.negative)],
     ['Température', job.temperature != null ? job.temperature : 'défaut du modèle'],
+    ['Max tokens', job.max_tokens != null ? job.max_tokens : 'défaut config'],
+    ['Repeat penalty', fmt(job.repeat_penalty)],
     ['Seed', fmt(job.seed)],
     ['Sous-dossier de sortie', fmt(job.filename_prefix)],
+    ['Dédup Jaccard', job.jaccard_enabled == null ? 'défaut global' : yn(job.jaccard_enabled)],
+    ['Seuil Jaccard', job.jaccard_threshold != null ? job.jaccard_threshold : 'défaut global'],
+    ['Régénérations Jaccard', job.max_regenerations != null ? job.max_regenerations : 'défaut global'],
     ['Traces', yn(job.enable_traces)],
     ['Statut', escapeHtml(job.status ?? '')],
+    ['Étape', stateLabel(job)],
     ['Créé le', d(job.created_at)],
     ['Démarré le', d(job.started_at)],
     ['Terminé le', d(job.finished_at)],
@@ -240,12 +295,52 @@ function renderJobParams(job) {
   return `<table class="params-table">${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`;
 }
 
+/* — stats — */
+function renderJobStats(s) {
+  const imgs = s.images || {};
+  return `
+    <div class="stats-cards">
+      <div class="stat"><b>${s.prompts}</b><span>prompts</span></div>
+      <div class="stat"><b>${s.tokens}</b><span>tokens</span></div>
+      <div class="stat"><b>${(s.duration_ms / 1000).toFixed(1)}s</b><span>rédaction</span></div>
+      <div class="stat"><b>${s.tool_calls}</b><span>tool calls</span></div>
+      <div class="stat"><b>${s.avg_tags}</b><span>tags / prompt</span></div>
+      <div class="stat"><b>${imgs.done}/${imgs.total}</b><span>images ok</span></div>
+      <div class="stat"><b>${imgs.failed}</b><span>images échouées</span></div>
+    </div>`;
+}
+
+async function loadJobStats(id) {
+  const s = await api('/jobs/' + id + '/stats');
+  return renderJobStats(s);
+}
+
+function renderThemeStats(themes) {
+  if (!themes.length) return '<p class="meta">Aucune trace pour ce filtre.</p>';
+  const rows = themes.map((t) => `
+    <tr>
+      <td>${escapeHtml(t.theme)}</td>
+      <td>${t.prompts}</td>
+      <td>${t.avg_tags}</td>
+      <td>${t.tool_calls}</td>
+      <td>${t.tokens}</td>
+    </tr>`).join('');
+  return `<table class="params-table"><tr><th>Thème</th><th>Prompts</th><th>Tags moy.</th><th>Tool calls</th><th>Tokens</th></tr>${rows}</table>`;
+}
+
+async function loadThemeStats(tag = '') {
+  const r = await api('/stats/theme?tag=' + encodeURIComponent(tag));
+  $('#theme-stats-content').innerHTML = renderThemeStats(r.themes);
+  $('#theme-stats-box').hidden = false;
+}
+
+/* — détail d'un job — */
 async function loadJobDetail(id, { force = false } = {}) {
   currentJobId = id;
   const job = await api('/jobs/' + id);
-  const key = `${job.status}:${job.images_done ?? ''}:${job.images_target ?? ''}`;
+  const key = `${job.status}:${job.state}:${job.images_done ?? ''}:${job.images_target ?? ''}`;
   if (!force && key === lastDetailKey && $('#job-detail').dataset.jobId == id) {
-    return; // rien de nouveau : évite le clignotement des vignettes
+    return;
   }
   lastDetailKey = key;
   const done = (job.images || []).filter((i) => i.status === 'done');
@@ -254,7 +349,7 @@ async function loadJobDetail(id, { force = false } = {}) {
   if (jobChanged || force) detailTab = 'images';
   $('#job-detail').dataset.jobId = id;
   $('#job-detail').innerHTML = `
-    <h3>Job #${job.id} <span class="badge ${job.status}">${job.status}</span></h3>
+    <h3>Job #${job.id} <span class="badge state-${job.state ?? job.status}">${stateLabel(job)}</span> ${tagBadge(job.tag)}</h3>
     <p class="meta">workflow : ${escapeHtml(job.workflow)} · style : ${escapeHtml(job.style ?? '—')} · ${job.images_done}/${job.images_target ?? '—'} images</p>
     ${job.error ? `<p class="error">${escapeHtml(job.error)}</p>` : ''}
     ${running ? '<button id="stop-btn" type="button">Arrêter</button>' : ''}
@@ -265,16 +360,24 @@ async function loadJobDetail(id, { force = false } = {}) {
     <div class="detail-tabs">
       <button type="button" class="tab-btn ${detailTab === 'images' ? 'active' : ''}" data-tab="images">Images (${done.length})</button>
       <button type="button" class="tab-btn ${detailTab === 'params' ? 'active' : ''}" data-tab="params">Paramètres</button>
+      <button type="button" class="tab-btn ${detailTab === 'stats' ? 'active' : ''}" data-tab="stats">Stats</button>
     </div>
     <div class="tab-panel" id="panel-images" ${detailTab !== 'images' ? 'hidden' : ''}>
       <div class="thumbs">
-        ${done.map((i) => `<figure><img src="${i.url}" loading="lazy" alt=""><figcaption>${escapeHtml(i.positive)}</figcaption></figure>`).join('') || '<p class="meta">Aucune image générée pour l\'instant.</p>'}
+        ${done.map((i) => `<figure data-image-id="${i.id}"><img src="${i.url}" loading="lazy" alt=""><figcaption>${escapeHtml(i.positive)}<button type="button" class="img-del" data-image-id="${i.id}" title="Supprimer cette image">🗑</button></figcaption></figure>`).join('') || '<p class="meta">Aucune image générée pour l\'instant.</p>'}
       </div>
     </div>
     <div class="tab-panel" id="panel-params" ${detailTab !== 'params' ? 'hidden' : ''}>
       ${renderJobParams(job)}
     </div>
+    <div class="tab-panel" id="panel-stats" ${detailTab !== 'stats' ? 'hidden' : ''}>
+      <p class="meta">Chargement des stats…</p>
+    </div>
   `;
+  if (detailTab === 'stats') {
+    try { $('#panel-stats').innerHTML = await loadJobStats(id); }
+    catch (e) { $('#panel-stats').innerHTML = `<p class="error">Stats indisponibles : ${escapeHtml(e.message)}</p>`; }
+  }
   const stop = $('#stop-btn');
   if (stop) stop.addEventListener('click', async () => {
     await api('/jobs/' + id + '/stop', { method: 'POST' });
@@ -297,7 +400,7 @@ async function loadJobDetail(id, { force = false } = {}) {
     await api('/jobs/' + id, { method: 'DELETE' });
     currentJobId = null;
     $('#job-detail').innerHTML = '<p class="meta">Sélectionne un job pour voir ses images.</p>';
-    loadJobs();
+    refreshJobs();
   });
   const purge = $('#purge-btn');
   if (purge) purge.addEventListener('click', async () => {
@@ -305,22 +408,41 @@ async function loadJobDetail(id, { force = false } = {}) {
     await api('/jobs/' + id + '/purge', { method: 'DELETE' });
     currentJobId = null;
     $('#job-detail').innerHTML = '<p class="meta">Sélectionne un job pour voir ses images.</p>';
-    loadJobs();
+    refreshJobs();
   });
   document.querySelectorAll('#job-detail .tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       detailTab = btn.dataset.tab;
       document.querySelectorAll('#job-detail .tab-btn').forEach((b) =>
         b.classList.toggle('active', b.dataset.tab === detailTab));
-      const pi = $('#panel-images');
-      const pp = $('#panel-params');
-      if (pi) pi.hidden = detailTab !== 'images';
-      if (pp) pp.hidden = detailTab !== 'params';
+      ['images', 'params', 'stats'].forEach((t) => {
+        const p = $('#panel-' + t);
+        if (p) p.hidden = t !== detailTab;
+      });
+      if (detailTab === 'stats') {
+        try { $('#panel-stats').innerHTML = await loadJobStats(id); }
+        catch (e) { $('#panel-stats').innerHTML = `<p class="error">Stats indisponibles : ${escapeHtml(e.message)}</p>`; }
+      }
+    });
+  });
+  // suppression fine d'une image
+  document.querySelectorAll('#job-detail .img-del').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const imageId = parseInt(btn.dataset.imageId, 10);
+      if (!confirm('Supprimer cette image (fichier + trace) ?')) return;
+      try {
+        await api(`/jobs/${id}/images/${imageId}`, { method: 'DELETE' });
+        loadJobDetail(id, { force: true });
+        refreshJobs();
+      } catch (err) { alert('Erreur : ' + err.message); }
     });
   });
   attachLightbox();
+  refreshJobs(); // met à jour la ligne surlignée
 }
 
+/* — lightbox — */
 let lightboxImages = [];
 let lightboxIndex = -1;
 
@@ -355,7 +477,7 @@ function lightboxNext() {
 function closeLightbox() { $('#lightbox').hidden = true; }
 
 $('#lightbox').addEventListener('click', (e) => {
-  if (e.target === e.currentTarget) closeLightbox(); // fermer seulement sur le fond
+  if (e.target === e.currentTarget) closeLightbox();
 });
 $('#lightbox-prev').addEventListener('click', lightboxPrev);
 $('#lightbox-next').addEventListener('click', lightboxNext);
@@ -402,6 +524,25 @@ $('#job-form').addEventListener('submit', async (e) => {
   }
 });
 
+$('#preview-btn').addEventListener('click', async () => {
+  const btn = $('#preview-btn');
+  btn.disabled = true;
+  try {
+    const r = await api('/jobs/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(formToPayload()),
+    });
+    $('#preview-system').textContent = r.system;
+    $('#preview-user').textContent = r.user;
+    $('#preview-box').hidden = false;
+  } catch (err) {
+    alert('Erreur aperçu : ' + err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 document.querySelectorAll('input[name="objective_type"]').forEach((r) =>
   r.addEventListener('change', () => {
     const isCount = document.querySelector('input[name="objective_type"]:checked').value === 'count';
@@ -429,6 +570,9 @@ $('#jobs-status').addEventListener('change', () => {
   resetJobs();
 });
 $('#load-more-btn').addEventListener('click', loadMoreJobs);
+
+$('#theme-stats-btn').addEventListener('click', () => loadThemeStats($('#theme-stats-tag').value.trim()));
+$('#theme-stats-go').addEventListener('click', () => loadThemeStats($('#theme-stats-tag').value.trim()));
 
 $('#model').addEventListener('change', updateTemperatureHint);
 

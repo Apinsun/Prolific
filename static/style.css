@@ -190,5 +190,51 @@ button.danger { background: #d9534f; color: #fff; }
   header { padding: 12px 16px; }
   main { padding: 16px; gap: 16px; }
   .grid-2 { grid-template-columns: 1fr; }
+  .grid-3 { grid-template-columns: 1fr; }
   .thumbs { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 }
+
+/* — v2 UI : étapes, badges, stats, dédup, preview — */
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+
+#job-list li.current { background: #1d2a3f; box-shadow: inset 2px 0 0 var(--accent); }
+
+.badge.state-drafting { background: #3d2f1f; color: #ffc48a; }
+.badge.state-generating { background: #1d3a5f; color: #7cc0ff; }
+.badge.state-cancelled, .badge.state-stopped { background: #333; color: #bbb; }
+.badge.state-queued, .badge.state-pending { background: #2a2f3a; color: #9fb0c8; }
+.badge.state-done { background: #1f3d2b; color: #7fe0a0; }
+.badge.state-failed { background: #3d1f1f; color: #ff8a8a; }
+.badge.state-paused { background: #3d3520; color: #ffd08a; }
+.badge.state-running { background: #1d3a5f; color: #7cc0ff; }
+
+.badge.tag-eval { background: #2f1f3d; color: #d08aff; }
+.badge.tag-campaign { background: #1f3d3d; color: #8ad0d0; }
+.badge.tag-prod { background: #1f3d2b; color: #7fe0a0; }
+.badge.tag-dev { background: #3d2f1f; color: #ffc48a; }
+.badge.tag-generic { background: #2a2f3a; color: #9fb0c8; }
+
+.form-actions { display: flex; gap: 10px; margin-top: 4px; }
+#preview-box { margin-top: 14px; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+#preview-box h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+#preview-box pre {
+  background: var(--input); border: 1px solid var(--border); border-radius: 6px;
+  padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-word;
+  max-height: 220px; overflow: auto; margin: 0 0 8px;
+}
+
+.stats-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.stat { background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 10px; text-align: center; }
+.stat b { display: block; font-size: 20px; color: var(--accent); }
+.stat span { font-size: 11px; color: var(--muted); }
+
+.img-del {
+  background: transparent; color: var(--muted); border: none;
+  padding: 2px 6px; font-size: 12px; cursor: pointer;
+}
+.img-del:hover { color: #ff8a8a; }
+
+#theme-stats-box { margin-top: 14px; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+#theme-stats-box h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+#theme-stats-box input { width: 200px; margin: 0; }
+#theme-stats-box .params-table { margin-top: 4px; }

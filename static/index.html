@@ -16,105 +16,148 @@
     <section id="panel-form">
       <h2>Nouveau job</h2>
       <form id="job-form">
-        <label>Thème / prompt
-          <textarea id="theme" rows="3" placeholder="ex : femmes dragons dans une forêt magique" required></textarea>
-        </label>
-
-        <div class="grid-2">
-          <label>Workflow
-            <select id="workflow"></select>
-          </label>
-          <label>Modèle (LLM)
-            <select id="model"></select>
-          </label>
-        </div>
 
         <fieldset>
-          <legend>Objectif</legend>
-          <label class="inline"><input type="radio" name="objective_type" value="count" checked> Nombre de prompts</label>
-          <label class="inline"><input type="radio" name="objective_type" value="duration"> Durée (minutes)</label>
-          <div class="objective-input">
-            <label>Nombre de prompts <input type="number" id="n" min="1" value="10"></label>
+          <legend>Thème &amp; contenu</legend>
+          <label>Thème / prompt
+            <textarea id="theme" rows="3" placeholder="ex : femmes dragons dans une forêt magique" required></textarea>
+          </label>
+          <div class="grid-2">
+            <label>Type de prompt
+              <select id="style">
+                <option value="tags">Tags (danbooru)</option>
+                <option value="prose">Langage naturel</option>
+                <option value="hybrid">Les deux</option>
+              </select>
+            </label>
+            <label>Dimensions
+              <select id="orientation">
+                <option value="carre">Carré</option>
+                <option value="paysage">Paysage</option>
+                <option value="portrait">Portrait</option>
+                <option value="random">Aléatoire</option>
+                <option value="auto">Auto (le modèle choisit)</option>
+              </select>
+            </label>
           </div>
-          <div class="objective-input" id="duration-wrap" hidden>
-            <label>Durée (minutes) <input type="number" id="minutes" min="1" value="20"></label>
+          <fieldset>
+            <legend>Objectif</legend>
+            <label class="inline"><input type="radio" name="objective_type" value="count" checked> Nombre de prompts</label>
+            <label class="inline"><input type="radio" name="objective_type" value="duration"> Durée (minutes)</label>
+            <div class="objective-input">
+              <label>Nombre de prompts <input type="number" id="n" min="1" value="10"></label>
+            </div>
+            <div class="objective-input" id="duration-wrap" hidden>
+              <label>Durée (minutes) <input type="number" id="minutes" min="1" value="20"></label>
+            </div>
+          </fieldset>
+          <div class="grid-2">
+            <label>Images par prompt (batch)
+              <input type="number" id="batch" min="1" value="1" title="Chaque prompt est généré ce nombre de fois, avec des seeds différents">
+            </label>
+            <label>Longueur min des prompts (tags/mots)
+              <input type="number" id="min_words" min="0" value="0" title="0 = pas de minimum ; sinon le LLM enrichit les prompts trop courts">
+            </label>
           </div>
         </fieldset>
 
-        <label>Images par prompt (batch)
-          <input type="number" id="batch" min="1" value="1" title="Chaque prompt est généré ce nombre de fois, avec des seeds différents">
-        </label>
-
-        <label>Longueur min des prompts (tags/mots)
-          <input type="number" id="min_words" min="0" value="0" title="0 = pas de minimum ; sinon le LLM enrichit les prompts trop courts">
-        </label>
-
-        <div class="grid-2">
-          <label>Dimensions
-            <select id="orientation">
-              <option value="carre">Carré</option>
-              <option value="paysage">Paysage</option>
-              <option value="portrait">Portrait</option>
-              <option value="random">Aléatoire</option>
-              <option value="auto">Auto (le modèle choisit)</option>
-            </select>
+        <fieldset>
+          <legend>Modèle &amp; RAG</legend>
+          <div class="grid-2">
+            <label>Workflow
+              <select id="workflow"></select>
+            </label>
+            <label>Modèle (LLM)
+              <select id="model"></select>
+            </label>
+          </div>
+          <label>Prompt de base (preset)
+            <select id="preset"><option value="">— défaut (draft_system.txt) —</option></select>
           </label>
-          <label>Type de prompt
-            <select id="style">
-              <option value="tags">Tags (danbooru)</option>
-              <option value="prose">Langage naturel</option>
-              <option value="hybrid">Les deux</option>
-            </select>
+          <label>Datasets RAG (recherche de termes)
+            <div id="datasets" class="checks"></div>
           </label>
+          <label>Datasets pour l'aléatoire (vide = mêmes que la recherche)
+            <div id="random_datasets" class="checks"></div>
+          </label>
+          <div class="grid-2">
+            <label>Recherches forcées
+              <input type="number" id="forced_searches" min="0" placeholder="auto (3 si datasets)" title="Nombre de recherches outils imposé au LLM avant la rédaction. Vide = défaut (3 si datasets sélectionnés, sinon 0)">
+            </label>
+            <label>Mots aléatoires par prompt
+              <input type="number" id="random_tags_count" min="1" value="15" disabled title="Combien de termes aléatoires proposer par prompt (actif dès qu'un dataset est coché)">
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Contrôles LLM</legend>
+          <div class="grid-2">
+            <label>Température <input type="number" id="temperature" min="0" max="2" step="0.1" placeholder="auto"><span id="temperature-hint" class="hint"></span></label>
+            <label>Max tokens (num_predict) <input type="number" id="max_tokens" min="64" placeholder="défaut config" title="Plafond de tokens par réponse LLM (anti-boucle)"></label>
+          </div>
+          <div class="grid-2">
+            <label>Seed (optionnel) <input type="number" id="seed" placeholder="aléatoire"></label>
+            <label>Repeat penalty <input type="number" id="repeat_penalty" min="0" max="2" step="0.05" placeholder="désactivé" title="Pénalité de répétition (ex. 1.1) — à tester"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Dédup Jaccard (anti-duplication multi-batch)</legend>
+          <div class="grid-3">
+            <label>Activation
+              <select id="jaccard_enabled">
+                <option value="">défaut global</option>
+                <option value="true">activé</option>
+                <option value="false">désactivé</option>
+              </select>
+            </label>
+            <label>Seuil de similarité <input type="number" id="jaccard_threshold" min="0" max="1" step="0.05" placeholder="défaut global (0.8)"></label>
+            <label>Régénérations max <input type="number" id="max_regenerations" min="0" max="5" placeholder="défaut global (2)"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Avancé</legend>
+          <label>Préfixe visible (le modèle doit commencer chaque prompt par ça)
+            <input id="visible_prefix" placeholder="ex : masterpiece, best quality">
+          </label>
+          <label>Tags interdits (séparés par des virgules)
+            <input id="forbidden_tags" placeholder="ex : wings, 1boy, monochrome">
+          </label>
+          <label>Préfixe positif (concaténé au DÉBUT du prompt — ex. trigger de LoRA)
+            <input id="positive_prefix" placeholder="ex : laddybug_w0man, four arms, wings">
+          </label>
+          <label>Suffixe positif (concaténé au prompt)
+            <input id="positive_suffix" placeholder="ex : masterpiece, best quality">
+          </label>
+          <label>Prompt négatif (remplace celui du workflow)
+            <textarea id="negative" rows="2" placeholder="ex : lowres, bad anatomy"></textarea>
+          </label>
+          <label>Sous-dossier de sortie (relatif au dossier output de ComfyUI)
+            <input id="filename_prefix" placeholder="ex : batch-prolificN1 (vide = dossier du workflow)">
+          </label>
+          <label>Taille du lot de rédaction (vide = tout en un appel)
+            <input type="number" id="draft_batch_size" min="1" placeholder="ex : 20" title="Nombre max de prompts rédigés par appel LLM. Plus petit = plus fiable et varié, mais plus lent.">
+          </label>
+          <label>Tag (run_id, ex. eval:v3)
+            <input id="tag" placeholder="ex : eval:v3">
+          </label>
+          <label class="inline"><input type="checkbox" id="swap_vram"> Swap VRAM (LLM ↔ modèle d'image)</label>
+          <label class="inline"><input type="checkbox" id="enable_traces" checked> Tracer (dataset fine-tuning)</label>
+          <label class="inline"><input type="checkbox" id="test_mode"> Mode test (traces + métriques séparées)</label>
+          <label class="inline"><input type="checkbox" id="draft_only"> Draft only (éval, sans génération)</label>
+        </fieldset>
+
+        <div class="form-actions">
+          <button type="submit" id="submit-btn">Lancer</button>
+          <button type="button" id="preview-btn" class="ghost">Aperçu du prompt</button>
         </div>
-
-        <label>Prompt de base (preset)
-          <select id="preset"><option value="">— défaut (draft_system.txt) —</option></select>
-        </label>
-
-        <label>Datasets RAG (recherche de termes)
-          <div id="datasets" class="checks"></div>
-        </label>
-        <label>Datasets pour l'aléatoire (vide = mêmes que la recherche)
-          <div id="random_datasets" class="checks"></div>
-        </label>
-
-        <label>Nombre de mots aléatoires (par prompt — actif dès qu'un dataset est coché)
-          <input type="number" id="random_tags_count" min="1" value="15" disabled title="Combien de termes aléatoires proposer par prompt (le LLM garde ceux qui sont cohérents). Actif automatiquement dès qu'au moins un dataset est sélectionné.">
-        </label>
-
-        <label>Préfixe positif (concaténé au DÉBUT du prompt — ex. trigger de LoRA)
-          <input id="positive_prefix" placeholder="ex : laddybug_w0man, four arms, wings">
-        </label>
-        <label>Suffixe positif (concaténé au prompt)
-          <input id="positive_suffix" placeholder="ex : masterpiece, best quality">
-        </label>
-        <label>Prompt négatif (remplace celui du workflow)
-          <textarea id="negative" rows="2" placeholder="ex : lowres, bad anatomy"></textarea>
-        </label>
-        <label>Sous-dossier de sortie (relatif au dossier output de ComfyUI)
-          <input id="filename_prefix" placeholder="ex : batch-prolificN1 (vide = dossier du workflow)">
-        </label>
-        <label>Taille du lot de rédaction (vide = tout en un appel)
-          <input type="number" id="draft_batch_size" min="1" placeholder="ex : 20" title="Nombre max de prompts rédigés par appel LLM. Plus petit = plus fiable et varié, mais plus lent.">
-        </label>
-        <label>Recherches forcées (0 = le modèle décide)
-          <input type="number" id="forced_searches" min="0" value="0" title="Nombre de recherches outils imposé au LLM avant la rédaction des prompts">
-        </label>
-
-        <label class="inline"><input type="checkbox" id="swap_vram"> Swap VRAM (LLM ↔ modèle d'image)</label>
-        <label class="inline"><input type="checkbox" id="enable_traces" checked> Tracer (dataset fine-tuning)</label>
-        <label class="inline"><input type="checkbox" id="test_mode"> Mode test (traces + métriques séparées)</label>
-        <label class="inline"><input type="checkbox" id="draft_only"> Draft only (éval, sans génération)</label>
-        <label>Tag (run_id, ex. eval:v3)
-          <input id="tag" placeholder="ex : eval:v3">
-        </label>
-        <div class="grid-2">
-          <label>Seed (optionnel) <input type="number" id="seed" placeholder="aléatoire"></label>
-          <label>Température <input type="number" id="temperature" min="0" max="2" step="0.1" placeholder="auto (défaut du modèle)"><span id="temperature-hint" class="hint"></span></label>
+        <div id="preview-box" hidden>
+          <h3>Aperçu (system + user envoyés au LLM)</h3>
+          <pre id="preview-system"></pre>
+          <pre id="preview-user"></pre>
         </div>
-
-        <button type="submit" id="submit-btn">Lancer</button>
       </form>
     </section>
 
@@ -124,6 +167,7 @@
         <button id="refresh-btn" class="ghost" type="button">Rafraîchir</button>
         <button id="pause-all-btn" class="ghost" type="button">Tout en pause</button>
         <button id="resume-all-btn" class="ghost" type="button">Tout reprendre</button>
+        <button id="theme-stats-btn" class="ghost" type="button">Stats par thème</button>
       </div>
       <div class="jobs-filters">
         <input id="jobs-search" type="search" placeholder="Rechercher (thème, id, workflow)...">
@@ -139,6 +183,10 @@
       <ul id="job-list"></ul>
       <div class="jobs-more">
         <button id="load-more-btn" class="ghost" type="button" hidden>Charger plus</button>
+      </div>
+      <div id="theme-stats-box" hidden>
+        <h3>Stats par thème <input id="theme-stats-tag" type="search" placeholder="filtrer par tag (ex. eval:v3)"><button id="theme-stats-go" type="button" class="ghost">Filtrer</button></h3>
+        <div id="theme-stats-content"></div>
       </div>
       <div id="job-detail"><p class="meta">Sélectionne un job pour voir ses images.</p></div>
     </section>
