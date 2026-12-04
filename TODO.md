@@ -14,9 +14,19 @@ La vraie reprise est implémentée :
 - **Pré-rédaction** : en mode `count`, tous les prompts sont rédigés avant de générer
   (un seul cycle VRAM).
 
+## ✅ Fait — anti-boucle & diversité (v2, cf. ROADMAP_HARNESS.md)
+
+- `num_predict` (max_tokens), timeout HTTP, défaut `forced_searches=3`, caps 8/24.
+- Loop-breaker, refine sans outils, message d'interruption figé.
+- Trace v2 (`batch_idx`, `usage`, `error`), `scripts/check_traces.py`.
+- États de job (`state`), endpoints `preview`/`stats`/`delete_image`, outils MCP miroirs.
+- `forbidden_tags` + `visible_prefix`.
+- Filtre de similarité Jaccard (configurable) avec régénération auto.
+
 ## Autres pistes
 
-- Filtre de similarité (Jaccard) contre les « presque doublons » de tags.
+- Validation sur éval de `repeat_penalty=1.1` + `repeat_last_n=256`.
+- Scénario de test `num_predict` bas (vérifier l'interruption).
 - Réglage du seuil de similarité du RAG (actuellement 0.3).
 - Wrapper MCP en stdio (en plus du HTTP), pour les outils qui l'exigent.
 - Navigation du lightbox à la molette / tactile (en plus des flèches et boutons).
