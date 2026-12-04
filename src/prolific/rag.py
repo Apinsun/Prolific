@@ -261,14 +261,20 @@ class RagIndex:
 
     @staticmethod
     def _split_categories(value: Any) -> list[str]:
-        """Découpe une valeur 'a|b;c' en catégories distinctes non vides."""
+        """Découpe 'a|b;c' (multi-catégories) et 'a>b>c' (hiérarchie) en catégories.
+
+        `>` décrit une hiérarchie, spécifique → général : `oeil>tête>corps` donne les
+        catégories `oeil`, `tête`, `corps` — le terme appartient à chaque niveau, donc
+        `search_terms(category="tête")` remonte aussi les descendants (`oeil`).
+        """
         cats: list[str] = []
         seen: set[str] = set()
         for part in re.split(r"[|;]", _clean(value)):
-            c = part.strip()
-            if c and c not in seen:
-                seen.add(c)
-                cats.append(c)
+            for level in part.split(">"):
+                c = level.strip()
+                if c and c not in seen:
+                    seen.add(c)
+                    cats.append(c)
         return cats
 
     @staticmethod
@@ -276,7 +282,8 @@ class RagIndex:
         """Lit un CSV et accepte les variantes term/tag et definition/description.
 
         La colonne `category` peut contenir plusieurs catégories séparées par `|`
-        (ou `;`) : ex. `vêtement|traditionnel`.
+        (ou `;`) : ex. `vêtement|traditionnel`. Elle peut aussi décrire une
+        hiérarchie avec `>` (spécifique → général) : ex. `oeil>tête>corps`.
         """
         terms: list[str] = []
         definitions: list[str] = []

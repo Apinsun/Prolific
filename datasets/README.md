@@ -12,7 +12,7 @@ Colonnes (dans n'importe quel ordre) :
 |---------|--------|-------------|
 | `term` (ou `tag`) | oui | le terme exact, ex. `corset`, `goggles` |
 | `definition` (ou `description`) | oui | une courte définition |
-| `category` | non | une ou plusieurs catégories, séparées par `\|` ou `;` |
+| `category` | non | une ou plusieurs catégories, séparées par `\|` ou `;` ; hiérarchie via `>` (spécifique → général) |
 
 Exemple (`datasets/vetements.csv`) :
 
@@ -26,6 +26,26 @@ goggles,lunettes de protection,accessoire
 Un terme peut donc appartenir à **plusieurs catégories** (`vêtement|traditionnel`).
 Il apparaîtra dans les recherches filtrées de chacune, et les tirages aléatoires
 (`random_term`) le renverront une seule fois.
+
+### Hiérarchie (`>`)
+
+Le séparateur `>` décrit une hiérarchie, du **spécifique vers le général** :
+
+```csv
+term,definition,category
+oeil,organe de la vision,oeil>tête>corps
+sourcil,poils au-dessus de l'oeil,sourcil>tête>corps
+mâchoire,os de la partie basse du visage,mâchoire>tête>corps
+```
+
+`oeil>tête>corps` signifie « oeil appartient à tête, qui appartient à corps ». Le terme
+est alors rattaché à **chaque niveau** (`oeil`, `tête`, `corps`) :
+
+- `search_terms(category="tête")` remonte `oeil`, `sourcil`, `mâchoire` (les descendants) ;
+- `search_terms(category="corps")` remonte tous les descendants de `corps` ;
+- `search_terms(category="oeil")` remonte uniquement `oeil`.
+
+On peut combiner hiérarchie et multi-catégories : `oeil>tête>corps|regard`.
 
 ## Étapes
 
