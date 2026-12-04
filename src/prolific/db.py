@@ -82,7 +82,7 @@ def _now() -> str:
 def serialize_job(row: dict[str, Any]) -> dict[str, Any]:
     """Décode les colonnes stockées en JSON texte (objective, datasets) en objets."""
     out = dict(row)
-    for field in ("objective", "datasets", "random_datasets"):
+    for field in ("objective", "datasets", "random_datasets", "forbidden_tags"):
         if field in out and isinstance(out[field], str):
             try:
                 out[field] = json.loads(out[field])

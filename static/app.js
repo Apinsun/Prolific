@@ -81,6 +81,18 @@ function csvToList(value) {
   return String(value || '').split(',').map((s) => s.trim()).filter(Boolean);
 }
 
+// champ liste pouvant arriver en JSON texte (ex. "[]") : normalise en tableau
+function asList(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) { return value ? [value] : []; }
+  }
+  return [];
+}
+
 function formToPayload() {
   const objectiveType = document.querySelector('input[name="objective_type"]:checked').value;
   const datasets = [...document.querySelectorAll('input[name="dataset"]:checked')].map((c) => c.value);
@@ -214,11 +226,10 @@ async function copyJobParams(id) {
   if (isDuration) $('#minutes').value = obj.minutes ?? 20;
   else $('#n').value = obj.n ?? 10;
 
-  const datasets = job.datasets || [];
+  const datasets = asList(job.datasets);
   setCheckboxes('input[name="dataset"]', datasets);
-  const randomDatasets = job.random_datasets || [];
-  setCheckboxes('input[name="random_dataset"]', randomDatasets);
-  $('#test_mode').checked = !!job.test_mode;
+  const randomDatasets = asList(job.random_datasets);
+  setCheckboxes('input[name="random_dataset"]', randomDatasets);  $('#test_mode').checked = !!job.test_mode;
   $('#draft_only').checked = !!job.draft_only;
   $('#tag').value = job.tag ?? '';
   $('#random_tags_count').value = job.random_tags_count ?? 15;
@@ -229,7 +240,7 @@ async function copyJobParams(id) {
   $('#positive_suffix').value = job.positive_suffix ?? '';
   $('#positive_prefix').value = job.positive_prefix ?? '';
   $('#visible_prefix').value = job.visible_prefix ?? '';
-  $('#forbidden_tags').value = (job.forbidden_tags || []).join(', ');
+  $('#forbidden_tags').value = asList(job.forbidden_tags).join(', ');
   $('#negative').value = job.negative ?? '';
   $('#filename_prefix').value = job.filename_prefix ?? '';
   $('#draft_batch_size').value = job.draft_batch_size ?? '';
@@ -265,8 +276,8 @@ function renderJobParams(job) {
     ['Style', fmt(job.style)],
     ['Prompt de base', fmt(job.preset)],
     ['Orientation', fmt(job.orientation)],
-    ['Datasets', (job.datasets || []).length ? escapeHtml(job.datasets.join(', ')) : '—'],
-    ['Datasets aléatoires', (job.random_datasets || []).length ? escapeHtml(job.random_datasets.join(', ')) : '— (mêmes que recherche)'],
+    ['Datasets', asList(job.datasets).length ? escapeHtml(asList(job.datasets).join(', ')) : '—'],
+    ['Datasets aléatoires', asList(job.random_datasets).length ? escapeHtml(asList(job.random_datasets).join(', ')) : '— (mêmes que recherche)'],
     ['Mode test', yn(job.test_mode)],
     ['Draft only', yn(job.draft_only)],
     ['Tag', fmt(job.tag)],
@@ -277,7 +288,7 @@ function renderJobParams(job) {
     ['Longueur min', fmt(job.min_words)],
     ['Mots aléatoires (nb)', job.random_tags_count != null ? job.random_tags_count : 15],
     ['Préfixe visible', fmt(job.visible_prefix)],
-    ['Tags interdits', (job.forbidden_tags || []).length ? escapeHtml(job.forbidden_tags.join(', ')) : '—'],
+    ['Tags interdits', asList(job.forbidden_tags).length ? escapeHtml(asList(job.forbidden_tags).join(', ')) : '—'],
     ['Préfixe positif', fmt(job.positive_prefix)],
     ['Suffixe positif', fmt(job.positive_suffix)],
     ['Négatif', fmt(job.negative)],
@@ -367,7 +378,7 @@ async function loadJobDetail(id, { force = false } = {}) {
     return;
   }
   lastDetailKey = key;
-  const done = (job.images || []).filter((i) => i.status === 'done');
+  const done = asList(job.images).filter((i) => i.status === 'done');
   const draftsResp = await api('/jobs/' + id + '/drafts').catch(() => ({ drafts: [] }));
   const drafts = draftsResp.drafts || [];
   const draftPrompts = drafts.flatMap((d) => d.prompts || []);
