@@ -18,7 +18,7 @@ from prolific.prompting import (
 )
 
 MAX_TOOL_ITERATIONS = 6
-MAX_REFINE_ITERATIONS = 2       # retries sur min_words (contrainte molle, puis on laisse passer)
+MAX_REFINE_ITERATIONS = 1       # retry sur min_words (contrainte molle, sans outils, puis on laisse passer)
 MAX_TOOL_CALL_ATTEMPTS = 2      # essais pour un tool call invalide avant résultat de secours
 MAX_JSON_ATTEMPTS = 3           # essais pour un JSON final invalide, puis abandon
 MAX_TOOL_CALLS_PER_RESPONSE = 8  # cap caché anti-boucle : tool calls exécutés par réponse
@@ -72,6 +72,8 @@ def _run_until_answer(
     resp: AIMessage | None = None
     done_calls = 0
     tool_failures = 0
+    call_counts: dict[str, int] = {}
+    last_results: dict[str, str] = {}
     max_rounds = max(MAX_TOOL_ITERATIONS, exact_tool_calls + 2)
     for round_idx in range(max_rounds):
         resp = llm_with_tools.invoke(messages)
@@ -113,6 +115,17 @@ def _run_until_answer(
                 capped = True
                 break
 
+            # loop-breaker : même outil + mêmes args ×3 → ne plus ré-exécuter
+            call_key = f"{call['name']}::{json.dumps(call.get('args') or {}, sort_keys=True)}"
+            call_counts[call_key] = call_counts.get(call_key, 0) + 1
+            if call_counts[call_key] > 3:
+                content = last_results.get(call_key, "Résultat déjà fourni (appel répété).")
+                messages.append(HumanMessage(content=(
+                    "Tu répètes le même appel d'outil avec les mêmes arguments. " + INTERRUPTION_MSG
+                )))
+                messages.append(ToolMessage(content=content, tool_call_id=call["id"]))
+                continue
+
             done_calls += 1
             executed_this_response += 1
             if tool_call_budget is not None:
@@ -138,6 +151,7 @@ def _run_until_answer(
             logger.info("APPEL D'OUTIL : %s(%s)", call["name"], call.get("args"))
             logger.info("RÉSULTAT D'OUTIL : %s", content[:500])
             messages.append(ToolMessage(content=content, tool_call_id=call["id"]))
+            last_results[call_key] = content
 
             if failed:
                 tool_failures += 1
@@ -357,15 +371,16 @@ def draft_prompts_agent(
             refine,
         )
         messages.append(HumanMessage(content=refine))
+        # raffinement SANS outils : le glossaire est déjà dans le message
         resp = _run_until_answer(
-            llm_with_tools, tools, messages, tool_calls_log,
+            llm, [], messages, tool_calls_log,
             tool_call_budget=tool_call_budget,
         )
         if resp is None:
             break
         raw = resp.content if isinstance(resp.content, str) else str(resp.content)
         refined, _ = _parse_draft(
-            llm_with_tools, tools, messages, tool_calls_log, raw, style
+            llm, [], messages, tool_calls_log, raw, style
         )
         if not refined:
             break
