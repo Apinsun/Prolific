@@ -314,6 +314,10 @@ function renderJobParams(job) {
 /* — stats — */
 function renderJobStats(s) {
   const imgs = s.images || {};
+  const div = s.diversity || {};
+  const reuse = s.tool_reuse || {};
+  const sims = (div.batch_similarities || []).map((x, i) => `batch ${i}→${i + 1} : ${x}`).join(' · ');
+  const reusePct = reuse.reuse_rate != null ? `${(reuse.reuse_rate * 100).toFixed(0)}%` : '—';
   return `
     <div class="stats-cards">
       <div class="stat"><b>${s.prompts}</b><span>prompts</span></div>
@@ -321,8 +325,14 @@ function renderJobStats(s) {
       <div class="stat"><b>${(s.duration_ms / 1000).toFixed(1)}s</b><span>rédaction</span></div>
       <div class="stat"><b>${s.tool_calls}</b><span>tool calls</span></div>
       <div class="stat"><b>${s.avg_tags}</b><span>tags / prompt</span></div>
+      <div class="stat"><b>${div.max_similarity != null ? div.max_similarity : '—'}</b><span>diversité (Jaccard max)</span></div>
+      <div class="stat"><b>${reusePct}</b><span>termes outils réutilisés</span></div>
       <div class="stat"><b>${imgs.done}/${imgs.total}</b><span>images ok</span></div>
       <div class="stat"><b>${imgs.failed}</b><span>images échouées</span></div>
+    </div>
+    <div class="stats-detail">
+      <p><b>Diversité entre batches</b> : ${sims || '1 seul batch — pas de comparaison possible.'}</p>
+      <p><b>Réutilisation des termes des outils</b> : ${reuse.reused_terms ?? 0}/${reuse.tool_terms ?? 0} termes (${reusePct}) — termes renvoyés par search_terms/random_term retrouvés dans les prompts finaux.</p>
     </div>`;
 }
 

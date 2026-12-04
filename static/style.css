@@ -240,6 +240,9 @@ button.danger { background: #d9534f; color: #fff; }
 .stat { background: var(--input); border: 1px solid var(--border); border-radius: 8px; padding: 10px; text-align: center; }
 .stat b { display: block; font-size: 20px; color: var(--accent); }
 .stat span { font-size: 11px; color: var(--muted); }
+.stats-detail { margin-top: 12px; font-size: 13px; color: var(--muted); }
+.stats-detail p { margin: 6px 0; word-break: break-word; }
+.stats-detail b { color: var(--text); }
 
 .img-del {
   background: transparent; color: var(--muted); border: none;

@@ -16,6 +16,7 @@ from prolific.db import Database, serialize_job
 from prolific.orchestrator import Orchestrator
 from prolific.prompting import build_draft_system, build_draft_user
 from prolific.rag import RagIndex
+from prolific.stats import compute_job_stats
 from prolific.traces import TraceLogger
 
 MCP_NAME = "prolific"
@@ -335,28 +336,10 @@ def build_mcp(
 
     @mcp.tool()
     def get_job_stats(job_id: int) -> dict[str, Any]:
-        """Stats de base d'un job (tokens, durée, tool_calls, tags moyens, images)."""
+        """Stats d'un job : base + diversité (Jaccard) + réutilisation des termes."""
         drafts = trace_logger.load_drafts(job_id=job_id) if trace_logger else []
-        tokens = sum((d.get("usage") or {}).get("tokens") or 0 for d in drafts)
-        duration_ms = sum((d.get("usage") or {}).get("duration_ms") or 0 for d in drafts)
-        tool_calls = sum(len(d.get("tool_calls", [])) for d in drafts)
-        prompts = [p for d in drafts for p in d.get("prompts", [])]
-        tags = [t.strip() for p in prompts for t in p.split(",") if t.strip()]
         images = db.list_images(job_id)
-        return {
-            "job_id": job_id,
-            "draft_batches": len(drafts),
-            "prompts": len(prompts),
-            "tokens": tokens,
-            "duration_ms": duration_ms,
-            "tool_calls": tool_calls,
-            "avg_tags": round(len(tags) / len(prompts), 2) if prompts else 0,
-            "images": {
-                "total": len(images),
-                "done": sum(1 for i in images if i["status"] == "done"),
-                "failed": sum(1 for i in images if i["status"] == "failed"),
-            },
-        }
+        return compute_job_stats(job_id, drafts, images)
 
     @mcp.tool()
     def get_job_messages(job_id: int) -> dict[str, Any]:
