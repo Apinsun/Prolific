@@ -36,14 +36,16 @@ ici ET dans le code.
 - Recherche : `rag.search_whitelist(concept, top_k)` → les tags valides les plus proches
   sémantiquement (ex. `cybernetic` → `cyborg`/`cybernetic`, `dragon wings` → `dragon`).
 
-## Découpage : deux niveaux (`,` puis mot à mot)
+## Découpage : `,` puis recherche sur le tag COMPLET (pas mot à mot)
 
 1. **Niveau prompt → tags** : chaque prompt est découpé par `,` ; chaque morceau est un
-   « tag » à vérifier contre la whitelist.
-2. **Niveau tag → mots (SUGGESTIONS uniquement)** : un tag invalide est re-découpé
-   **mot à mot** — séparateurs espace ET `_` (`"female cybernetic warrior"` → `female`,
-   `cybernetic`, `warrior`) — puis chaque mot est recherché dans l'index whitelist.
-   On ne re-découpe PAS par `,` (les virgules délimitent déjà les tags).
+   « tag » (1 à 4 mots) à vérifier contre la whitelist.
+2. **Suggestions sur le tag complet** : un tag invalide est recherché **tel quel** (la
+   phrase entière entre virgules) dans l'index whitelist — **PAS mot à mot**. Un mot
+   isolé (`spread`, `cold`, `sharp`) ferait remonter des tags arbitraires voire NSFW
+   (`pussy_spread`). Ex. `"sharp fangs"` → `fangs`, `"wings spread"` → `spread_wings`.
+3. **Cas sans virgules** : si un morceau dépasse 4 mots (le modèle n'a pas mis de
+   virgules), il est découpé en blocs de 4 mots max, puis chaque bloc est vérifié.
 
 ## Étape de vérification (option b) — dans `draft_prompts_agent`
 
@@ -103,14 +105,21 @@ remplace uniquement les tags invalides, même nombre de prompts, même ordre.
 
 ## Réflexions & limites (v1)
 
+- **Leçon Goodhart (v1 → v2)** : la première version découpait le tag invalide mot à
+  mot et cherchait chaque mot isolé. Résultat : métrique d'hallucination à 0 %… mais en
+  remplaçant de bons tags par des tags valides-mais-faux (`sharp fangs` → `sharp_focus`,
+  `wings spread` → `pussy_spread` — fuite NSFW sur thème SFW). On optimisait l'appartenance
+  à la whitelist, pas la justesse sémantique. **Correctif** : recherche sur le tag
+  complet (la phrase entre virgules), jamais sur un mot isolé.
 - Les suggestions sont toujours des tags **valides**, mais la recherche sémantique peut
-  remonter des tags rares/étranges (`photo_stand_in`, `handstand`, `sleak`…). Le modèle
-  les ignore généralement. Pistes si besoin : exclure les tags ultra-rares de l'index,
-  ou réduire le `top_k` par mot.
+  encore remonter des tags rares/étranges (`cluttered_composition`, `female_warrior_disgaea`…)
+  — certains noms de personnages/classe sont stockés sans `_(source)` dans la whitelist
+  et échappent au filtre d'index. Le modèle les ignore généralement. Pistes si besoin :
+  exclure les tags ultra-rares, filtrer plus agressivement, réduire `top_k`.
 - `female` → l'index whitelist renvoie `female` (mot exact) plutôt que `1girl` (tag de
   compte). Les deux sont valides ; le modèle combine suggestions + sa propre connaissance
   (il produit souvent `1girl` de lui-même). Pas de table d'alias codée en dur (retirée
   au profit de l'index sémantique).
-- Repli sans index : si `rag_whitelist` n'est pas bâti, `_suggest_tags` renvoie les mots
-  déjà valides tels quels ; sinon le message liste les tags invalides sans suggestions
-  (le modèle corrige avec sa propre connaissance).
+- Repli sans index : si `rag_whitelist` n'est pas bâti, `_suggest_tags` renvoie le tag
+  s'il est déjà valide tel quel ; sinon le message liste les tags invalides sans
+  suggestions (le modèle corrige avec sa propre connaissance).

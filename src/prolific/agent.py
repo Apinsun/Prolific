@@ -57,8 +57,9 @@ def _strip_forbidden(prompts: list[str], forbidden_tags: list[str] | None) -> li
 
 
 def _suggest_tags(rag: Any, checker: Any, tag: str) -> list[str]:
-    """Suggestions pour un tag invalide : recherche sémantique sur la whitelist indexée
-    (mot à mot, puis tag complet), avec repli sur les mots déjà valides tels quels."""
+    """Suggestions pour un tag invalide : recherche sémantique sur le tag COMPLET
+    (la phrase entre virgules), PAS mot à mot — un mot isolé (`spread`, `cold`) ferait
+    remonter des tags arbitraires voire NSFW (`pussy_spread`)."""
     suggs: list[str] = []
     seen: set[str] = set()
 
@@ -67,39 +68,35 @@ def _suggest_tags(rag: Any, checker: Any, tag: str) -> list[str]:
             seen.add(term)
             suggs.append(term)
 
-    words = [w for w in tag.replace("_", " ").split() if w]
-
-    # 1. recherche sémantique mot à mot sur la whitelist (si indexée)
+    # 1. recherche sémantique sur le tag complet
     if rag is not None:
-        for word in words:
-            if len(suggs) >= 3:
-                break
-            try:
-                for t in rag.search_whitelist(word, top_k=2):
-                    if len(suggs) >= 3:
-                        break
-                    add(t)
-            except Exception:  # noqa: BLE001
-                pass
-
-    # 2. repli : mot déjà valide tel quel (normalisé)
-    for word in words:
-        if len(suggs) >= 3:
-            break
-        if checker.is_valid(word):
-            add(normalize_tag(word))
-
-    # 3. dernier recours : le tag complet
-    if len(suggs) < 3 and rag is not None:
         try:
             for t in rag.search_whitelist(tag, top_k=3):
-                if len(suggs) >= 3:
-                    break
                 add(t)
         except Exception:  # noqa: BLE001
             pass
 
+    # 2. repli : le tag (normalisé) est déjà valide tel quel → le garder
+    if not suggs and checker.is_valid(tag):
+        add(normalize_tag(tag))
+
     return suggs[:3]
+
+
+_MAX_TAG_WORDS = 4
+
+
+def _split_into_tag_chunks(chunk: str, max_words: int = _MAX_TAG_WORDS) -> list[str]:
+    """Découpe un morceau (entre virgules) en blocs de `max_words` mots max.
+
+    Cas nominal : le modèle sépare ses tags par des virgules ; chaque morceau est un
+    tag (1 à 4 mots). S'il n'y a PAS de virgule (morceau > 4 mots), on découpe par
+    blocs de 4 mots. Préserve le morceau tel quel s'il tient dans la limite.
+    """
+    tokens = chunk.replace("_", " ").split()
+    if len(tokens) <= max_words:
+        return [chunk]
+    return [" ".join(tokens[i : i + max_words]) for i in range(0, len(tokens), max_words)]
 
 
 def _check_and_correct_tags(
@@ -136,16 +133,20 @@ def _check_and_correct_tags(
     invalid: list[str] = []
     seen: set[str] = set()
     for prompt in prompts:
-        for t in prompt.split(","):
-            t = t.strip()
-            if not t:
+        for chunk in prompt.split(","):
+            chunk = chunk.strip()
+            if not chunk:
                 continue
-            norm = normalize_tag(t)
-            if norm in fixed_tags or norm in seen:
-                continue
-            if not checker.is_valid(t):
-                invalid.append(t)
-                seen.add(norm)
+            for t in _split_into_tag_chunks(chunk):
+                t = t.strip()
+                if not t:
+                    continue
+                norm = normalize_tag(t)
+                if norm in fixed_tags or norm in seen:
+                    continue
+                if not checker.is_valid(t):
+                    invalid.append(t)
+                    seen.add(norm)
 
     if not invalid:
         return prompts, orientations
