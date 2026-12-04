@@ -426,39 +426,75 @@ class Orchestrator:
                 len(random_terms),
             )
 
-            chunk_start = time.monotonic()
-            try:
-                prompts, orientations, tool_calls, conversation, usage = self._draft_chunk(
-                    llm, tools, n_chunk=n_chunk, state=state, history=history,
-                    datasets=datasets, random_terms=random_terms,
-                    tool_call_budget=tool_call_budget,
-                )
-            except Exception as exc:  # noqa: BLE001
-                if all_prompts:
-                    logger.warning(
-                        "job %s — échec rédaction d'un chunk (on garde %d prompts) : %s",
-                        job_id, len(all_prompts), exc,
+            # rédaction + régénération si trop similaire au batch précédent (Jaccard)
+            max_attempts = 1 + (
+                self.config.dedup.max_regenerations
+                if self.config.dedup.jaccard_enabled else 0
+            )
+            usage = {}
+            for attempt in range(max_attempts):
+                chunk_llm = llm
+                if attempt > 0:
+                    reg_temp = temperature
+                    if reg_temp is None:
+                        reg_temp = self.ollama.model_temperature(model) or 0.3
+                    reg_temp = float(reg_temp) + 0.1 * attempt
+                    chunk_llm = self._llm_factory(
+                        model, reg_temp, max_tokens=state.get("max_tokens")
                     )
-                    break
-                logger.error("job %s — échec de la rédaction : %s", job_id, exc)
-                return {
-                    "error": f"Échec de la rédaction : {exc}",
-                    "status": "failed",
-                    "continue_loop": False,
-                }
+                chunk_start = time.monotonic()
+                try:
+                    prompts, orientations, tool_calls, conversation, usage = self._draft_chunk(
+                        chunk_llm, tools, n_chunk=n_chunk, state=state, history=history,
+                        datasets=datasets, random_terms=random_terms,
+                        tool_call_budget=tool_call_budget,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    if all_prompts:
+                        logger.warning(
+                            "job %s — échec rédaction d'un chunk (on garde %d prompts) : %s",
+                            job_id, len(all_prompts), exc,
+                        )
+                        prompts, orientations = [], []
+                        break
+                    logger.error("job %s — échec de la rédaction : %s", job_id, exc)
+                    return {
+                        "error": f"Échec de la rédaction : {exc}",
+                        "status": "failed",
+                        "continue_loop": False,
+                    }
 
-            # dédoublonnage en préservant l'alignement prompts/orientations
-            seen = set(history)
-            kept_prompts: list[str] = []
-            kept_orientations: list[str | None] = []
-            for p, o in zip(prompts, orientations):
-                if p in seen:
-                    continue
-                seen.add(p)
-                kept_prompts.append(p)
-                kept_orientations.append(o)
-            prompts = kept_prompts
-            orientations = kept_orientations
+                # dédoublonnage exact en préservant l'alignement prompts/orientations
+                seen = set(history)
+                kept_prompts: list[str] = []
+                kept_orientations: list[str | None] = []
+                for p, o in zip(prompts, orientations):
+                    if p in seen:
+                        continue
+                    seen.add(p)
+                    kept_prompts.append(p)
+                    kept_orientations.append(o)
+                prompts = kept_prompts
+                orientations = kept_orientations
+
+                if not prompts:
+                    break  # batch vide (stalled géré plus bas)
+
+                # diversité Jaccard vs batch précédent (sur la partie variable)
+                if not self.config.dedup.jaccard_enabled or prev_batch_tags is None:
+                    break
+                cur_tags: set[str] = set()
+                for p in prompts:
+                    cur_tags |= _tag_set(_variable(p))
+                sim = _jaccard(cur_tags, prev_batch_tags)
+                if sim <= self.config.dedup.jaccard_threshold or attempt >= max_attempts - 1:
+                    break
+                logger.warning(
+                    "job %s — batch trop similaire au précédent (Jaccard=%.2f > %.2f), "
+                    "régénération %d/%d",
+                    job_id, sim, self.config.dedup.jaccard_threshold,
+                    attempt + 1, max_attempts - 1,
+                )
 
             logger.info(
                 "job %s — %d prompts retenus après dédoublonnage", job_id, len(prompts)
@@ -497,18 +533,10 @@ class Orchestrator:
                     eval_mode=state.get("draft_only", False),
                 )
             batch_idx += 1
-            # dédup approximative vs batch précédent (sur la partie variable)
-            cur_tags: set[str] = set()
+            # mémorise les tags du batch accepté (comparaison du batch suivant)
+            prev_batch_tags = set()
             for p in prompts:
-                cur_tags |= _tag_set(_variable(p))
-            if prev_batch_tags is not None and prompts:
-                sim = _jaccard(cur_tags, prev_batch_tags)
-                if sim > 0.8:
-                    logger.warning(
-                        "job %s — batch %d très similaire au précédent (Jaccard=%.2f)",
-                        job_id, batch_idx - 1, sim,
-                    )
-            prev_batch_tags = cur_tags
+                prev_batch_tags |= _tag_set(_variable(p))
             if trace and (state.get("test_mode") or state.get("draft_only")):
                 errors = [
                     {"name": tc.get("name"), "args": tc.get("args"), "error": tc.get("result")}

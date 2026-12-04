@@ -49,6 +49,13 @@ class LoggingConfig(BaseModel):
     file: str = ""
 
 
+class DedupConfig(BaseModel):
+    """Déduplication approximative entre batches (anti-duplication multi-batch)."""
+    jaccard_enabled: bool = True       # activer la mesure de diversité Jaccard
+    jaccard_threshold: float = 0.8     # similarité au-delà de laquelle on régénère
+    max_regenerations: int = 2         # tentatives de régénération max (puis on accepte)
+
+
 class TracesConfig(BaseModel):
     enabled: bool = True
     dir: str = "traces"
@@ -62,6 +69,7 @@ class Config(BaseModel):
     datasets: DatasetsConfig = Field(default_factory=DatasetsConfig)
     rag: RagConfig = Field(default_factory=RagConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
+    dedup: DedupConfig = Field(default_factory=DedupConfig)
     traces: TracesConfig = Field(default_factory=TracesConfig)
 
 

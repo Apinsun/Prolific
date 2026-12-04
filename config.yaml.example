@@ -4,6 +4,10 @@ llm:
   provider: ollama            # MVP : uniquement ollama
   base_url: http://localhost:11434
   model: ""                   # défaut, surchargé par job / dropdown
+  max_tokens: 6144            # num_predict (anti-boucle : plafond de tokens par réponse)
+  timeout_seconds: 180        # timeout HTTP par requête LLM
+  num_ctx: 32768              # fenêtre de contexte (tools + history + glossaire)
+  repeat_penalty: null        # ex. 1.1 (à tester sur éval), null = désactivé
 
 comfyui:
   url: http://127.0.0.1:8188
@@ -31,3 +35,8 @@ logging:
 traces:
   enabled: true               # capture JSONL pour fine-tuning futur (gitignoré)
   dir: traces
+
+dedup:
+  jaccard_enabled: true       # mesure de diversité entre batches
+  jaccard_threshold: 0.8      # similarité au-delà de laquelle on régénère
+  max_regenerations: 2        # tentatives de régénération max (puis on accepte)
