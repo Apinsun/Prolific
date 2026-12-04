@@ -152,6 +152,46 @@ class RagIndex:
             results = run(None)
         return results
 
+    def index_whitelist(self, path: Path, *, batch_size: int = 256) -> int:
+        """Indexe la whitelist (un tag pré-normalisé par ligne) dans `rag_whitelist`.
+
+        Exclut les noms de personnages (`_(source)`) pour garder un index de
+        suggestions propre (la validité, elle, utilise la whitelist entière).
+        """
+        tags = [
+            l.strip() for l in path.read_text(encoding="utf-8").splitlines()
+            if l.strip() and "_(" not in l and len(l.strip()) >= 2
+        ]
+        name = "rag_whitelist"
+        self._drop_collection(name)
+        collection = self.client.create_collection(
+            name=name, metadata={"hnsw:space": "cosine"}
+        )
+        for i in range(0, len(tags), batch_size):
+            batch = tags[i : i + batch_size]
+            embeddings = self.ollama.embed(self.embed_model, batch)
+            collection.add(
+                ids=[f"w_{j}" for j in range(i, i + len(batch))],
+                embeddings=embeddings,
+                documents=batch,
+                metadatas=[{"term": t} for t in batch],
+            )
+        return len(tags)
+
+    def search_whitelist(self, concept: str, *, top_k: int = 5) -> list[str]:
+        """Recherche sémantique dans la whitelist indexée (termes uniquement)."""
+        query_embedding = self.ollama.embed(self.embed_model, [concept])[0]
+        try:
+            collection = self.client.get_collection("rag_whitelist")
+        except Exception:
+            return []
+        hit = collection.query(
+            query_embeddings=[query_embedding],
+            n_results=top_k,
+            include=["metadatas"],
+        )
+        return [m["term"] for m in hit["metadatas"][0]]
+
     # ── utilitaires ─────────────────────────────────────────────────────
     def list_datasets(self) -> list[str]:
         prefix = "rag_"

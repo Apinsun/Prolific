@@ -56,62 +56,46 @@ def _strip_forbidden(prompts: list[str], forbidden_tags: list[str] | None) -> li
     return out
 
 
-# correspondances mot → tag danbooru pour les concepts courants non triviaux
-# (le RAG n'indexe pas les tags de genre/compte comme 1girl/1boy)
-_COMMON_TAG_ALIASES = {
-    "female": "1girl",
-    "male": "1boy",
-    "girl": "1girl",
-    "boy": "1boy",
-    "woman": "1girl",
-    "man": "1boy",
-    "women": "multiple_girls",
-    "men": "multiple_boys",
-}
-
-
-def _suggest_tags(rag: Any, tag: str) -> list[str]:
-    """Suggestions pour un tag invalide : alias connus + recherche RAG mot à mot
-    (hors wiki dump danbooru), en filtrant les noms de personnages `_(source)`."""
-    if rag is None:
-        return []
-    datasets = [d for d in rag.list_datasets() if d != "danbooru"]
-    words = [w for w in tag.replace("_", " ").split() if w]
+def _suggest_tags(rag: Any, checker: Any, tag: str) -> list[str]:
+    """Suggestions pour un tag invalide : recherche sémantique sur la whitelist indexée
+    (mot à mot, puis tag complet), avec repli sur les mots déjà valides tels quels."""
     suggs: list[str] = []
     seen: set[str] = set()
 
     def add(term: str | None) -> None:
-        if term and term not in seen and "_(" not in term:
+        if term and term not in seen:
             seen.add(term)
             suggs.append(term)
 
-    # 1. mots avec alias connu (female → 1girl, etc.)
-    for word in words:
-        alias = _COMMON_TAG_ALIASES.get(word.lower())
-        if alias:
-            add(alias)
+    words = [w for w in tag.replace("_", " ").split() if w]
 
-    # 2. recherche RAG mot à mot (en sautant les mots déjà résolus par alias)
+    # 1. recherche sémantique mot à mot sur la whitelist (si indexée)
+    if rag is not None:
+        for word in words:
+            if len(suggs) >= 3:
+                break
+            try:
+                for t in rag.search_whitelist(word, top_k=2):
+                    if len(suggs) >= 3:
+                        break
+                    add(t)
+            except Exception:  # noqa: BLE001
+                pass
+
+    # 2. repli : mot déjà valide tel quel (normalisé)
     for word in words:
-        if word.lower() in _COMMON_TAG_ALIASES:
-            continue
         if len(suggs) >= 3:
             break
-        try:
-            for r in rag.search(word, datasets=datasets, top_k=2):
-                if len(suggs) >= 3:
-                    break
-                add(r.get("term"))
-        except Exception:  # noqa: BLE001
-            pass
+        if checker.is_valid(word):
+            add(normalize_tag(word))
 
     # 3. dernier recours : le tag complet
-    if len(suggs) < 3:
+    if len(suggs) < 3 and rag is not None:
         try:
-            for r in rag.search(tag, datasets=datasets, top_k=3):
+            for t in rag.search_whitelist(tag, top_k=3):
                 if len(suggs) >= 3:
                     break
-                add(r.get("term"))
+                add(t)
         except Exception:  # noqa: BLE001
             pass
 
@@ -169,7 +153,7 @@ def _check_and_correct_tags(
     # suggestions RAG (recherche sur TOUS les datasets, pas seulement ceux du job)
     suggestions: dict[str, list[str]] = {}
     for tag in invalid:
-        suggs = _suggest_tags(rag, tag)
+        suggs = _suggest_tags(rag, checker, tag)
         if suggs:
             suggestions[tag] = suggs
 
