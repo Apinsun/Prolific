@@ -141,12 +141,13 @@ class Orchestrator:
         ):
             base_url = self.config.llm.base_url
             num_predict = max_tokens or self.config.llm.max_tokens
+            client_kwargs = {"timeout": self.config.llm.timeout_seconds}
             # Inkling 2 (`inkling2_loop`) : think=true → 400 ; on capture le
             # raisonnement via InklingChatOllama (think=false + champ `thinking`).
             if "inkling" in model.lower():
                 return InklingChatOllama(
                     model=model, base_url=base_url, temperature=temperature,
-                    num_predict=num_predict,
+                    num_predict=num_predict, client_kwargs=client_kwargs,
                 )
             return ChatOllama(
                 model=model,
@@ -154,6 +155,7 @@ class Orchestrator:
                 temperature=temperature,
                 reasoning=reasoning,
                 num_predict=num_predict,
+                client_kwargs=client_kwargs,
             )
 
         self._llm_factory = llm_factory or _make_llm

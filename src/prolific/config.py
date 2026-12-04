@@ -15,6 +15,7 @@ class LLMConfig(BaseModel):
     base_url: str = "http://localhost:11434"
     model: str = ""
     max_tokens: int = 6144      # num_predict (anti-boucle : plafond de tokens par réponse)
+    timeout_seconds: float = 180.0  # timeout HTTP par requête LLM
 
 
 class ComfyUIConfig(BaseModel):
