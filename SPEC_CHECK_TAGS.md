@@ -26,13 +26,24 @@ renvoyer au modèle la liste + des suggestions RAG pour qu'il corrige. La séque
 (dans un `set`). L'agent peut le déplacer, mais doit alors mettre à jour le chemin
 ici ET dans le code.
 
-## Suggestions RAG
+## Suggestions (index sémantique de la whitelist)
 
-- Pour un tag invalide, appeler `search_terms(tag, top_k=3)` (le RAG existant) →
-  renvoyer les **3 termes** (pas les définitions).
-- Granularité : **découper le prompt par `,` et vérifier chaque terme** (décision
-  validée). La décomposition d'une phrase (`"long blonde hair"`) est couverte par les
-  suggestions RAG — ne PAS faire de découpage mot-à-mot supplémentaire.
+- Source : **index sémantique de la whitelist** (`rag_whitelist`), pas les datasets RAG
+  curés (trop incomplets) ni le wiki dump `danbooru` (noms de personnages).
+- Build : `scripts/index_whitelist.py` → embarque `data/whitelist.txt` avec `bge-m3`
+  dans une collection ChromaDB (les noms de personnages `_(source)` sont exclus).
+  ~159k tags, ~16 min, à relancer après mise à jour de la whitelist.
+- Recherche : `rag.search_whitelist(concept, top_k)` → les tags valides les plus proches
+  sémantiquement (ex. `cybernetic` → `cyborg`/`cybernetic`, `dragon wings` → `dragon`).
+
+## Découpage : deux niveaux (`,` puis mot à mot)
+
+1. **Niveau prompt → tags** : chaque prompt est découpé par `,` ; chaque morceau est un
+   « tag » à vérifier contre la whitelist.
+2. **Niveau tag → mots (SUGGESTIONS uniquement)** : un tag invalide est re-découpé
+   **mot à mot** — séparateurs espace ET `_` (`"female cybernetic warrior"` → `female`,
+   `cybernetic`, `warrior`) — puis chaque mot est recherché dans l'index whitelist.
+   On ne re-découpe PAS par `,` (les virgules délimitent déjà les tags).
 
 ## Étape de vérification (option b) — dans `draft_prompts_agent`
 
@@ -89,3 +100,17 @@ remplace uniquement les tags invalides, même nombre de prompts, même ordre.
 - Dédoublonner les tags invalides avant de construire le message.
 - Un alias (ex. `girl`) est déjà dans la whitelist → valide → pas de correction inutile.
 - Perf : la whitelist doit être un `set` en mémoire, chargé une seule fois.
+
+## Réflexions & limites (v1)
+
+- Les suggestions sont toujours des tags **valides**, mais la recherche sémantique peut
+  remonter des tags rares/étranges (`photo_stand_in`, `handstand`, `sleak`…). Le modèle
+  les ignore généralement. Pistes si besoin : exclure les tags ultra-rares de l'index,
+  ou réduire le `top_k` par mot.
+- `female` → l'index whitelist renvoie `female` (mot exact) plutôt que `1girl` (tag de
+  compte). Les deux sont valides ; le modèle combine suggestions + sa propre connaissance
+  (il produit souvent `1girl` de lui-même). Pas de table d'alias codée en dur (retirée
+  au profit de l'index sémantique).
+- Repli sans index : si `rag_whitelist` n'est pas bâti, `_suggest_tags` renvoie les mots
+  déjà valides tels quels ; sinon le message liste les tags invalides sans suggestions
+  (le modèle corrige avec sa propre connaissance).
