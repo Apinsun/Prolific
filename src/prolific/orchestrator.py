@@ -209,6 +209,7 @@ class Orchestrator:
 
     # ── nœuds ─────────────────────────────────────────────────────────
     def _plan(self, state: OrchestratorState) -> dict:
+        self.db.update_job(state["job_id"], state="drafting")
         # le mode draft_only (éval) ne génère pas d'image : ComfyUI pas requis
         if not state.get("draft_only") and not self.comfyui.is_online():
             return {
@@ -510,6 +511,7 @@ class Orchestrator:
     def _generate(self, state: OrchestratorState) -> dict:
         if state.get("error"):
             return {}
+        self.db.update_job(state["job_id"], state="generating")
 
         trace = self.trace_logger is not None and (
             state.get("enable_traces", True) or state.get("test_mode", False)
@@ -771,6 +773,8 @@ class Orchestrator:
         self.db.update_job(
             state["job_id"],
             status=status,
+            state={"done": "done", "failed": "failed", "stopped": "cancelled",
+                   "paused": "paused"}.get(status, status),
             finished_at=_now(),
             error=error,
         )
@@ -905,7 +909,8 @@ class Orchestrator:
                 is_resume = initial is None
                 if self._stop_events.get(job_id, threading.Event()).is_set():
                     self.db.update_job(
-                        job_id, status="stopped", error="arrêté avant exécution",
+                        job_id, status="stopped", state="cancelled",
+                        error="arrêté avant exécution",
                         finished_at=_now(),
                     )
                     continue
@@ -915,7 +920,7 @@ class Orchestrator:
                     self.db.update_job(job_id, status="running", started_at=_now())
                 result = self._run(job_id, initial)
                 if result is not None and "__interrupt__" in result:
-                    self.db.update_job(job_id, status="paused")
+                    self.db.update_job(job_id, status="paused", state="paused")
                     logger.info("job %s — mis en pause (reprise possible)", job_id)
             except Exception as exc:  # noqa: BLE001
                 logger.exception("worker — erreur sur le job %s : %s", job_id, exc)
@@ -940,7 +945,8 @@ class Orchestrator:
         job = self.db.get_job(job_id)
         if job is not None and job["status"] == "queued":
             self.db.update_job(
-                job_id, status="stopped", error="arrêté avant exécution",
+                job_id, status="stopped", state="cancelled",
+                error="arrêté avant exécution",
                 finished_at=_now(),
             )
 

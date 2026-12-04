@@ -15,6 +15,7 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     status        TEXT NOT NULL DEFAULT 'pending',
+    state         TEXT NOT NULL DEFAULT 'queued',
     objective     TEXT NOT NULL,
     theme         TEXT NOT NULL,
     workflow      TEXT NOT NULL,
@@ -111,6 +112,7 @@ _COLUMN_MIGRATIONS = [
     ("jobs", "draft_only", "INTEGER NOT NULL DEFAULT 0"),
     ("jobs", "tag", "TEXT"),
     ("jobs", "max_tokens", "INTEGER"),
+    ("jobs", "state", "TEXT NOT NULL DEFAULT 'queued'"),
 ]
 
 
@@ -318,6 +320,7 @@ class Database:
         job_id: int,
         *,
         status: str | None = None,
+        state: str | None = None,
         error: str | None = None,
         images_done: int | None = None,
         images_target: int | None = None,
@@ -329,6 +332,9 @@ class Database:
         if status is not None:
             sets.append("status = ?")
             params.append(status)
+        if state is not None:
+            sets.append("state = ?")
+            params.append(state)
         if error is not None:
             sets.append("error = ?")
             params.append(error)
