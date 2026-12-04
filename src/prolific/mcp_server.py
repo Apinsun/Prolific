@@ -126,6 +126,9 @@ def build_mcp(
         max_tokens: int | None = None,
         forbidden_tags: list[str] | None = None,
         visible_prefix: str | None = None,
+        jaccard_enabled: bool | None = None,
+        jaccard_threshold: float | None = None,
+        max_regenerations: int | None = None,
     ) -> int:
         """Crée et lance un job de génération.
 
@@ -205,6 +208,9 @@ def build_mcp(
             max_tokens=max_tokens,
             forbidden_tags=forbidden_tags,
             visible_prefix=visible_prefix,
+            jaccard_enabled=jaccard_enabled,
+            jaccard_threshold=jaccard_threshold,
+            max_regenerations=max_regenerations,
         )
 
     @mcp.tool()

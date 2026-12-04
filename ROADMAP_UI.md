@@ -30,6 +30,8 @@ backend dans `ROADMAP_HARNESS.md`.
    - Thème & contenu (theme, style, n, batch, min_words, orientation) ;
    - Modèle & RAG (model, datasets, forced_searches, random_tags, preset) ;
    - **Contrôles LLM** (max_tokens, temperature, seed, repeat_penalty — backend tâche 8) ;
+   - **Dédup Jaccard** (jaccard_enabled, jaccard_threshold, max_regenerations —
+     surcharge par job de la config globale `dedup`, backend tâche 17) ;
    - Avancé (visible_prefix, forbidden_tags, positive_suffix, negative, test_mode…).
 4. **Aperçu du prompt + thème envoyé au LLM** : zone « preview » qui appelle
    `POST /jobs/preview` et affiche le system + user exacts (avec rafraîchissement à
@@ -63,3 +65,4 @@ backend dans `ROADMAP_HARNESS.md`.
 | 5-6 (stats) | backend tâche 13 |
 | 7 (suppression fine) | backend tâche 15 |
 | 3 (contrôles LLM) | backend tâche 8 |
+| 3 (dédup Jaccard) | backend tâche 17 |

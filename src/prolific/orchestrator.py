@@ -83,6 +83,9 @@ class OrchestratorState(TypedDict, total=False):
     max_tokens: int | None
     forbidden_tags: list[str] | None
     visible_prefix: str | None
+    jaccard_enabled: bool | None
+    jaccard_threshold: float | None
+    max_regenerations: int | None
 
     # état d'exécution (construit au fil du graphe)
     batch_size: int
@@ -400,6 +403,19 @@ class Orchestrator:
         tool_call_budget = [MAX_TOOL_CALLS_PER_JOB]
         batch_idx = 0
         prev_batch_tags: set[str] | None = None
+        # surcharge par job de la config globale `dedup` (None = défaut global)
+        jaccard_enabled = (
+            self.config.dedup.jaccard_enabled
+            if state.get("jaccard_enabled") is None else state["jaccard_enabled"]
+        )
+        jaccard_threshold = (
+            self.config.dedup.jaccard_threshold
+            if state.get("jaccard_threshold") is None else state["jaccard_threshold"]
+        )
+        max_regenerations = (
+            self.config.dedup.max_regenerations
+            if state.get("max_regenerations") is None else state["max_regenerations"]
+        )
 
         # libère la VRAM de ComfyUI pour laisser la place au LLM (cycle swap)
         if state.get("swap_vram"):
@@ -427,10 +443,7 @@ class Orchestrator:
             )
 
             # rédaction + régénération si trop similaire au batch précédent (Jaccard)
-            max_attempts = 1 + (
-                self.config.dedup.max_regenerations
-                if self.config.dedup.jaccard_enabled else 0
-            )
+            max_attempts = 1 + (max_regenerations if jaccard_enabled else 0)
             usage = {}
             for attempt in range(max_attempts):
                 chunk_llm = llm
@@ -481,18 +494,18 @@ class Orchestrator:
                     break  # batch vide (stalled géré plus bas)
 
                 # diversité Jaccard vs batch précédent (sur la partie variable)
-                if not self.config.dedup.jaccard_enabled or prev_batch_tags is None:
+                if not jaccard_enabled or prev_batch_tags is None:
                     break
                 cur_tags: set[str] = set()
                 for p in prompts:
                     cur_tags |= _tag_set(_variable(p))
                 sim = _jaccard(cur_tags, prev_batch_tags)
-                if sim <= self.config.dedup.jaccard_threshold or attempt >= max_attempts - 1:
+                if sim <= jaccard_threshold or attempt >= max_attempts - 1:
                     break
                 logger.warning(
                     "job %s — batch trop similaire au précédent (Jaccard=%.2f > %.2f), "
                     "régénération %d/%d",
-                    job_id, sim, self.config.dedup.jaccard_threshold,
+                    job_id, sim, jaccard_threshold,
                     attempt + 1, max_attempts - 1,
                 )
 
@@ -892,6 +905,9 @@ class Orchestrator:
         max_tokens: int | None = None,
         forbidden_tags: list[str] | None = None,
         visible_prefix: str | None = None,
+        jaccard_enabled: bool | None = None,
+        jaccard_threshold: float | None = None,
+        max_regenerations: int | None = None,
     ) -> int:
         """Crée un job en base et l'enfile dans la file FIFO. Retourne job_id."""
         entry = self.manifest.get(workflow, {})
@@ -931,6 +947,9 @@ class Orchestrator:
             max_tokens=max_tokens,
             forbidden_tags=forbidden_tags,
             visible_prefix=visible_prefix,
+            jaccard_enabled=jaccard_enabled,
+            jaccard_threshold=jaccard_threshold,
+            max_regenerations=max_regenerations,
             images_target=images_target,
         )
         self.db.update_job(job_id, status="queued")
@@ -970,6 +989,9 @@ class Orchestrator:
             "max_tokens": max_tokens,
             "forbidden_tags": forbidden_tags,
             "visible_prefix": visible_prefix,
+            "jaccard_enabled": jaccard_enabled,
+            "jaccard_threshold": jaccard_threshold,
+            "max_regenerations": max_regenerations,
         }
 
         self._stop_events[job_id] = threading.Event()

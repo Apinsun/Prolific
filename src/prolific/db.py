@@ -115,6 +115,9 @@ _COLUMN_MIGRATIONS = [
     ("jobs", "state", "TEXT NOT NULL DEFAULT 'queued'"),
     ("jobs", "forbidden_tags", "TEXT"),
     ("jobs", "visible_prefix", "TEXT"),
+    ("jobs", "jaccard_enabled", "INTEGER"),
+    ("jobs", "jaccard_threshold", "REAL"),
+    ("jobs", "max_regenerations", "INTEGER"),
 ]
 
 
@@ -206,6 +209,9 @@ class Database:
         max_tokens: int | None = None,
         forbidden_tags: list[str] | None = None,
         visible_prefix: str | None = None,
+        jaccard_enabled: bool | None = None,
+        jaccard_threshold: float | None = None,
+        max_regenerations: int | None = None,
         images_target: int | None = None,
     ) -> int:
         now = _now()
@@ -218,9 +224,10 @@ class Database:
                 enable_traces, preset, forced_searches, test_mode, random_datasets,
                 draft_only, tag,
                 max_tokens, forbidden_tags, visible_prefix,
+                jaccard_enabled, jaccard_threshold, max_regenerations,
                 images_target, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 json.dumps(objective),
                 theme,
@@ -251,6 +258,9 @@ class Database:
                 max_tokens,
                 json.dumps(forbidden_tags or []),
                 visible_prefix,
+                int(jaccard_enabled) if jaccard_enabled is not None else None,
+                jaccard_threshold,
+                max_regenerations,
                 images_target,
                 now,
                 now,

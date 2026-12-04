@@ -52,6 +52,9 @@ class JobCreate(BaseModel):
     max_tokens: int | None = None
     forbidden_tags: list[str] | None = None
     visible_prefix: str | None = None
+    jaccard_enabled: bool | None = None
+    jaccard_threshold: float | None = None
+    max_regenerations: int | None = None
 
 
 def build_api(
@@ -168,6 +171,9 @@ def build_api(
             max_tokens=payload.max_tokens,
             forbidden_tags=payload.forbidden_tags,
             visible_prefix=payload.visible_prefix,
+            jaccard_enabled=payload.jaccard_enabled,
+            jaccard_threshold=payload.jaccard_threshold,
+            max_regenerations=payload.max_regenerations,
         )
         return {"job_id": job_id}
 
