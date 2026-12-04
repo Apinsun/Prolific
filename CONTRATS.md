@@ -106,7 +106,9 @@ Mêmes capacités via outils (`preview_job`, `get_job_stats`, `get_theme_stats`,
 ## 6. Changelog
 
 - **v1 (actuel)** : formats §2 colonne v1 ; API §4 existante.
-- **v2 (proposé — cf. roadmaps)** : `batch_idx`, `usage`, `error` (drafts) ;
-  `batch_idx`/`draft_idx`, `tag` (images) ; états de job ; endpoints preview/stats/
-  suppression fine ; contrôles LLM `max_tokens`/`seed`/`repeat_penalty` ;
-  `check_traces.py` ; taxonomie des tags figée.
+- **v2 (implémenté 2026-12-04)** : `batch_idx`, `usage`, `error` (drafts) ;
+  `batch_idx`/`draft_idx`, `tag` (images) ; états de job (`state`) ; endpoints
+  preview/stats/suppression fine ; contrôles LLM `max_tokens`/`seed`/`repeat_penalty` ;
+  `check_traces.py` ; anti-boucle (num_predict, caps 8/24, loop-breaker, interruption) ;
+  `forbidden_tags` + `visible_prefix`. Reste à valider sur éval : régénération Jaccard,
+  `repeat_penalty=1.1`/`repeat_last_n=256`.
