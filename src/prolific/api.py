@@ -352,6 +352,24 @@ def build_api(
             ],
         }
 
+    @router.get("/jobs/{job_id}/drafts")
+    def job_drafts(job_id: int) -> dict[str, Any]:
+        """Prompts rédigés d'un job (utile pour le mode draft_only, sans images)."""
+        drafts = trace_logger.load_drafts(job_id=job_id) if trace_logger else []
+        return {
+            "job_id": job_id,
+            "drafts": [
+                {
+                    "batch_idx": d.get("batch_idx"),
+                    "prompts": d.get("prompts", []),
+                    "orientations": d.get("orientations", []),
+                    "usage": d.get("usage"),
+                    "tool_calls": d.get("tool_calls", []),
+                }
+                for d in drafts
+            ],
+        }
+
     @router.get("/stats/theme")
     def theme_stats(tag: str = "") -> dict[str, Any]:
         """Agrégats par thème (filtrés par tag si fourni)."""

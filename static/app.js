@@ -341,6 +341,19 @@ async function loadJobMessages(id) {
   return renderMessages(r.conversations);
 }
 
+function renderDrafts(drafts) {
+  if (!drafts.length) return '<p class="meta">Aucun prompt rédigé.</p>';
+  return drafts.map((d) => {
+    const items = (d.prompts || []).map((p, i) => `
+      <div class="draft-item">
+        <span class="draft-idx">#${i + 1}</span>
+        <span class="draft-ori">${escapeHtml((d.orientations || [])[i] || '')}</span>
+        <span class="draft-prompt">${escapeHtml(p)}</span>
+      </div>`).join('');
+    return `<h4 class="msg-batch">Batch ${d.batch_idx ?? 0}</h4>${items}`;
+  }).join('');
+}
+
 /* — détail d'un job — */
 async function loadJobDetail(id, { force = false } = {}) {
   currentJobId = id;
@@ -351,6 +364,9 @@ async function loadJobDetail(id, { force = false } = {}) {
   }
   lastDetailKey = key;
   const done = (job.images || []).filter((i) => i.status === 'done');
+  const draftsResp = await api('/jobs/' + id + '/drafts').catch(() => ({ drafts: [] }));
+  const drafts = draftsResp.drafts || [];
+  const draftPrompts = drafts.flatMap((d) => d.prompts || []);
   const running = ['running', 'pending', 'queued'].includes(job.status);
   const jobChanged = $('#job-detail').dataset.jobId != id;
   if (jobChanged || force) detailTab = 'images';
@@ -365,15 +381,17 @@ async function loadJobDetail(id, { force = false } = {}) {
     <button id="delete-btn" type="button" class="danger">Supprimer le job (garde les traces)</button>
     <button id="purge-btn" type="button" class="danger">Supprimer job + traces</button>
     <div class="detail-tabs">
-      <button type="button" class="tab-btn ${detailTab === 'images' ? 'active' : ''}" data-tab="images">Images (${done.length})</button>
+      <button type="button" class="tab-btn ${detailTab === 'images' ? 'active' : ''}" data-tab="images">Résultats (${done.length || draftPrompts.length})</button>
       <button type="button" class="tab-btn ${detailTab === 'params' ? 'active' : ''}" data-tab="params">Paramètres</button>
       <button type="button" class="tab-btn ${detailTab === 'stats' ? 'active' : ''}" data-tab="stats">Stats</button>
       <button type="button" class="tab-btn ${detailTab === 'messages' ? 'active' : ''}" data-tab="messages">Messages</button>
     </div>
     <div class="tab-panel" id="panel-images" ${detailTab !== 'images' ? 'hidden' : ''}>
-      <div class="thumbs">
-        ${done.map((i) => `<figure data-image-id="${i.id}"><img src="${i.url}" loading="lazy" alt=""><figcaption>${escapeHtml(i.positive)}<button type="button" class="img-del" data-image-id="${i.id}" title="Supprimer cette image">🗑</button></figcaption></figure>`).join('') || '<p class="meta">Aucune image générée pour l\'instant.</p>'}
-      </div>
+      ${done.length
+        ? `<div class="thumbs">${done.map((i) => `<figure data-image-id="${i.id}"><img src="${i.url}" loading="lazy" alt=""><figcaption>${escapeHtml(i.positive)}<button type="button" class="img-del" data-image-id="${i.id}" title="Supprimer cette image">🗑</button></figcaption></figure>`).join('')}</div>`
+        : (draftPrompts.length
+          ? `<div class="drafts">${renderDrafts(drafts)}</div>`
+          : '<p class="meta">Aucune image ni prompt pour l\'instant.</p>')}
     </div>
     <div class="tab-panel" id="panel-params" ${detailTab !== 'params' ? 'hidden' : ''}>
       ${renderJobParams(job)}
