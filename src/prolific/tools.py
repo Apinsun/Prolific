@@ -40,10 +40,12 @@ def make_list_categories_tool(rag: RagIndex, datasets: list[str]) -> Callable:
 
     @tool
     def list_categories() -> str:
-        """Liste les catégories disponibles dans les datasets actifs.
+        """Liste les catégories disponibles dans les datasets actifs, sous forme d'arbre.
 
         Returns:
-            Chaîne JSON : liste de catégories (ex. ["vêtement", "accessoire"]).
+            Chaîne JSON : arbre imbriqué (général → spécifique), ex.
+            {"corps": {"tête": {"oeil": {}}}}. Chaque clé, à n'importe quelle
+            profondeur, est une catégorie valide pour search_terms(category=…).
         """
         return json.dumps(rag.list_categories(datasets), ensure_ascii=False)
 

@@ -80,8 +80,12 @@ def build_mcp(
         return rag.search(concept, datasets=datasets, top_k=top_k, category=category)
 
     @mcp.tool()
-    def list_categories(dataset: str | None = None) -> list[str]:
-        """Liste les catégories disponibles dans les datasets RAG."""
+    def list_categories(dataset: str | None = None) -> dict:
+        """Arbre des catégories disponibles dans les datasets RAG (général → spécifique).
+
+        Chaque clé, à n'importe quelle profondeur, est une catégorie valide pour
+        `category` dans search_terms/random_term.
+        """
         datasets = [dataset] if dataset else None
         return rag.list_categories(datasets)
 

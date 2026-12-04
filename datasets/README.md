@@ -65,3 +65,5 @@ On peut combiner hiérarchie et multi-catégories : `oeil>tête>corps|regard`.
   pour la recherche de similarité.
 - La colonne `category` alimente les outils RAG (`list_categories`,
   `search_terms(category=…)`, `random_term(category=…)`).
+  `list_categories` renvoie un **arbre** (général → spécifique) quand `>` est utilisé ;
+  chaque clé de l'arbre est une catégorie valide pour filtrer.

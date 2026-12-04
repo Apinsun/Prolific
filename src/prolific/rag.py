@@ -49,19 +49,20 @@ class RagIndex:
     ) -> int:
         """Indexe un CSV. Retourne le nombre d'entrées. Ré-écrase la collection."""
         dataset = dataset or csv_path.stem
-        terms, definitions, categories = self._load_csv(csv_path)
+        terms, definitions, categories, category_paths = self._load_csv(csv_path)
 
         if not terms:
             raise RagError(f"CSV vide ou colonnes invalides : {csv_path}")
 
         name = self._collection_name(dataset)
         self._drop_collection(name)
-        distinct_categories = sorted({c for cats in categories for c in cats})
+        # chemins distincts (spécifique → général, joints par '>') pour l'arbre
+        distinct_paths = sorted({">".join(p) for paths in category_paths for p in paths})
         collection = self.client.create_collection(
             name=name,
             metadata={
                 "hnsw:space": "cosine",
-                "categories": json.dumps(distinct_categories),
+                "categories": json.dumps(distinct_paths),
             },
         )
 
@@ -201,11 +202,15 @@ class RagIndex:
             if c.name.startswith(prefix)
         )
 
-    def list_categories(self, datasets: list[str] | None = None) -> list[str]:
-        """Liste les catégories distinctes des datasets (tous si None)."""
+    def list_categories(self, datasets: list[str] | None = None) -> dict:
+        """Arbre des catégories (général → spécifique) des datasets (tous si None).
+
+        Chaque clé de l'arbre, à n'importe quelle profondeur, est une catégorie valide
+        pour `search_terms(category=…)` (les descendants d'un nœud sont inclus).
+        """
         if datasets is None:
             datasets = self.list_datasets()
-        cats: set[str] = set()
+        paths: list[list[str]] = []
         for dataset in datasets:
             try:
                 collection = self.client.get_collection(self._collection_name(dataset))
@@ -214,10 +219,13 @@ class RagIndex:
             metadata = getattr(collection, "metadata", None) or {}
             raw = metadata.get("categories") or "[]"
             try:
-                cats.update(json.loads(raw))
+                for p in json.loads(raw):
+                    levels = [l for l in str(p).split(">") if l]
+                    if levels and levels not in paths:
+                        paths.append(levels)
             except (json.JSONDecodeError, TypeError):
                 pass
-        return sorted(cats)
+        return self._build_category_tree(paths)
 
     @staticmethod
     def _sample_metas(collection: Any, k: int, category: str | None) -> list[dict]:
@@ -260,34 +268,53 @@ class RagIndex:
         return terms[:k]
 
     @staticmethod
-    def _split_categories(value: Any) -> list[str]:
-        """Découpe 'a|b;c' (multi-catégories) et 'a>b>c' (hiérarchie) en catégories.
+    def _parse_category(value: Any) -> tuple[list[str], list[list[str]]]:
+        """Parse la colonne `category` en (niveaux à plat, chemins hiérarchiques).
 
-        `>` décrit une hiérarchie, spécifique → général : `oeil>tête>corps` donne les
-        catégories `oeil`, `tête`, `corps` — le terme appartient à chaque niveau, donc
-        `search_terms(category="tête")` remonte aussi les descendants (`oeil`).
+        - `a|b;c` = multi-catégories (le terme appartient à a, b, c).
+        - `a>b>c` = hiérarchie spécifique → général (a appartient à b appartient à c).
+        Les niveaux à plat servent au filtre `$contains` ; les chemins servent à
+        reconstruire l'arbre dans `list_categories`.
         """
-        cats: list[str] = []
-        seen: set[str] = set()
+        flat: list[str] = []
+        seen_flat: set[str] = set()
+        paths: list[list[str]] = []
         for part in re.split(r"[|;]", _clean(value)):
-            for level in part.split(">"):
-                c = level.strip()
-                if c and c not in seen:
-                    seen.add(c)
-                    cats.append(c)
-        return cats
+            levels = [l.strip() for l in part.split(">") if l.strip()]
+            if not levels:
+                continue
+            for l in levels:
+                if l not in seen_flat:
+                    seen_flat.add(l)
+                    flat.append(l)
+            if levels not in paths:
+                paths.append(levels)
+        return flat, paths
 
     @staticmethod
-    def _load_csv(csv_path: Path) -> tuple[list[str], list[str], list[list[str]]]:
-        """Lit un CSV et accepte les variantes term/tag et definition/description.
+    def _build_category_tree(paths: list[list[str]]) -> dict:
+        """Construit un arbre (général → spécifique) depuis des chemins spécifique→général."""
+        tree: dict = {}
+        for path in paths:
+            node = tree
+            for level in reversed(path):
+                node = node.setdefault(level, {})
+        return tree
 
-        La colonne `category` peut contenir plusieurs catégories séparées par `|`
-        (ou `;`) : ex. `vêtement|traditionnel`. Elle peut aussi décrire une
-        hiérarchie avec `>` (spécifique → général) : ex. `oeil>tête>corps`.
+    @staticmethod
+    def _load_csv(
+        csv_path: Path,
+    ) -> tuple[list[str], list[str], list[list[str]], list[list[list[str]]]]:
+        """Lit un CSV. Retourne (terms, definitions, categories_flat, category_paths).
+
+        Accepte les variantes term/tag et definition/description. `categories_flat[i]`
+        = niveaux à plat (pour le filtre `$contains`) ; `category_paths[i]` = chemins
+        hiérarchiques (spécifique → général) pour reconstruire l'arbre.
         """
         terms: list[str] = []
         definitions: list[str] = []
         categories: list[list[str]] = []
+        category_paths: list[list[list[str]]] = []
         with csv_path.open(encoding="utf-8", newline="") as f:
             for row in csv.DictReader(f):
                 term = _clean(row.get("term") or row.get("tag"))
@@ -296,12 +323,13 @@ class RagIndex:
                     or row.get("description")
                     or row.get("description_propre")
                 )
-                cats = RagIndex._split_categories(row.get("category"))
+                flat, paths = RagIndex._parse_category(row.get("category"))
                 if term and definition:
                     terms.append(term)
                     definitions.append(definition)
-                    categories.append(cats)
-        return terms, definitions, categories
+                    categories.append(flat)
+                    category_paths.append(paths)
+        return terms, definitions, categories, category_paths
 
     def _drop_collection(self, name: str) -> None:
         try:
