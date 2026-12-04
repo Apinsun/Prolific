@@ -242,7 +242,8 @@ async function copyJobParams(id) {
   $('#max_regenerations').value = job.max_regenerations ?? '';
 
   updateTemperatureHint();
-  document.getElementById('panel-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  showView('form');
+  document.getElementById('view-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 /* — paramètres d'un job — */
@@ -313,25 +314,6 @@ function renderJobStats(s) {
 async function loadJobStats(id) {
   const s = await api('/jobs/' + id + '/stats');
   return renderJobStats(s);
-}
-
-function renderThemeStats(themes) {
-  if (!themes.length) return '<p class="meta">Aucune trace pour ce filtre.</p>';
-  const rows = themes.map((t) => `
-    <tr>
-      <td>${escapeHtml(t.theme)}</td>
-      <td>${t.prompts}</td>
-      <td>${t.avg_tags}</td>
-      <td>${t.tool_calls}</td>
-      <td>${t.tokens}</td>
-    </tr>`).join('');
-  return `<table class="params-table"><tr><th>Thème</th><th>Prompts</th><th>Tags moy.</th><th>Tool calls</th><th>Tokens</th></tr>${rows}</table>`;
-}
-
-async function loadThemeStats(tag = '') {
-  const r = await api('/stats/theme?tag=' + encodeURIComponent(tag));
-  $('#theme-stats-content').innerHTML = renderThemeStats(r.themes);
-  $('#theme-stats-box').hidden = false;
 }
 
 function renderMessages(conversations) {
@@ -537,6 +519,17 @@ function startPolling() {
   }, 2000);
 }
 
+/* — navigation (pages) — */
+function showView(view) {
+  document.querySelectorAll('.nav-tab').forEach((b) =>
+    b.classList.toggle('active', b.dataset.view === view));
+  $('#view-form').hidden = view !== 'form';
+  $('#view-jobs').hidden = view !== 'jobs';
+  if (view === 'jobs') refreshJobs();
+}
+document.querySelectorAll('.nav-tab').forEach((btn) =>
+  btn.addEventListener('click', () => showView(btn.dataset.view)));
+
 /* — événements — */
 $('#job-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -553,6 +546,7 @@ $('#job-form').addEventListener('submit', async (e) => {
     $('#jobs-search').value = ''; $('#jobs-status').value = '';
     await refreshJobs();
     await loadJobDetail(job_id, { force: true });
+    showView('jobs');
     startPolling();
   } catch (err) {
     alert('Erreur : ' + err.message);
@@ -607,9 +601,6 @@ $('#jobs-status').addEventListener('change', () => {
   resetJobs();
 });
 $('#load-more-btn').addEventListener('click', loadMoreJobs);
-
-$('#theme-stats-btn').addEventListener('click', () => loadThemeStats($('#theme-stats-tag').value.trim()));
-$('#theme-stats-go').addEventListener('click', () => loadThemeStats($('#theme-stats-tag').value.trim()));
 
 $('#model').addEventListener('change', updateTemperatureHint);
 

@@ -28,16 +28,25 @@ header {
 }
 header h1 { margin: 0; font-size: 20px; letter-spacing: 0.5px; }
 .subtitle { color: var(--muted); font-size: 13px; }
+.main-nav { display: flex; gap: 8px; margin-left: auto; }
+.nav-tab {
+  background: transparent; color: var(--muted); border: 1px solid var(--border);
+  padding: 8px 16px; font-size: 13px; font-weight: 600;
+}
+.nav-tab.active { color: var(--accent); border-color: var(--accent); background: var(--input); }
 
 main {
-  display: grid;
-  grid-template-columns: 440px 1fr;
-  gap: 24px;
   padding: 24px;
+}
+#view-form { max-width: 860px; }
+.jobs-layout {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: 24px;
   align-items: start;
 }
 
-#panel-form, #panel-jobs {
+#view-form, .jobs-col-list, .jobs-col-detail {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -182,8 +191,9 @@ button.danger { background: #d9534f; color: #fff; }
 
 /* Responsive : empile les panneaux sous 1024px, compacte sur mobile */
 @media (max-width: 1024px) {
-  main { grid-template-columns: 1fr; }
+  .jobs-layout { grid-template-columns: 1fr; }
   header { flex-wrap: wrap; }
+  .main-nav { margin-left: 0; width: 100%; }
 }
 
 @media (max-width: 600px) {

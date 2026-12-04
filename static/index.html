@@ -10,10 +10,14 @@
   <header>
     <h1>Prolific</h1>
     <span class="subtitle">génération d'images en masse — LLM + ComfyUI</span>
+    <nav class="main-nav">
+      <button class="nav-tab active" data-view="form" type="button">Nouveau job</button>
+      <button class="nav-tab" data-view="jobs" type="button">Jobs</button>
+    </nav>
   </header>
 
   <main>
-    <section id="panel-form">
+    <section id="view-form">
       <h2>Nouveau job</h2>
       <form id="job-form">
 
@@ -161,34 +165,35 @@
       </form>
     </section>
 
-    <section id="panel-jobs">
-      <div class="jobs-head">
-        <h2>Jobs</h2>
-        <button id="refresh-btn" class="ghost" type="button">Rafraîchir</button>
-        <button id="pause-all-btn" class="ghost" type="button">Tout en pause</button>
-        <button id="resume-all-btn" class="ghost" type="button">Tout reprendre</button>
-        <button id="theme-stats-btn" class="ghost" type="button">Stats par thème</button>
+    <section id="view-jobs" hidden>
+      <div class="jobs-layout">
+        <div class="jobs-col-list">
+          <div class="jobs-head">
+            <h2>Jobs</h2>
+            <button id="refresh-btn" class="ghost" type="button">Rafraîchir</button>
+            <button id="pause-all-btn" class="ghost" type="button">Tout en pause</button>
+            <button id="resume-all-btn" class="ghost" type="button">Tout reprendre</button>
+          </div>
+          <div class="jobs-filters">
+            <input id="jobs-search" type="search" placeholder="Rechercher (thème, id, workflow)...">
+            <select id="jobs-status">
+              <option value="">Tous les statuts</option>
+              <option value="queued">En file</option>
+              <option value="running">En cours</option>
+              <option value="done">Terminé</option>
+              <option value="failed">Échoué</option>
+              <option value="stopped">Arrêté</option>
+            </select>
+          </div>
+          <ul id="job-list"></ul>
+          <div class="jobs-more">
+            <button id="load-more-btn" class="ghost" type="button" hidden>Charger plus</button>
+          </div>
+        </div>
+        <div class="jobs-col-detail">
+          <div id="job-detail"><p class="meta">Sélectionne un job pour voir ses images.</p></div>
+        </div>
       </div>
-      <div class="jobs-filters">
-        <input id="jobs-search" type="search" placeholder="Rechercher (thème, id, workflow)...">
-        <select id="jobs-status">
-          <option value="">Tous les statuts</option>
-          <option value="queued">En file</option>
-          <option value="running">En cours</option>
-          <option value="done">Terminé</option>
-          <option value="failed">Échoué</option>
-          <option value="stopped">Arrêté</option>
-        </select>
-      </div>
-      <ul id="job-list"></ul>
-      <div class="jobs-more">
-        <button id="load-more-btn" class="ghost" type="button" hidden>Charger plus</button>
-      </div>
-      <div id="theme-stats-box" hidden>
-        <h3>Stats par thème <input id="theme-stats-tag" type="search" placeholder="filtrer par tag (ex. eval:v3)"><button id="theme-stats-go" type="button" class="ghost">Filtrer</button></h3>
-        <div id="theme-stats-content"></div>
-      </div>
-      <div id="job-detail"><p class="meta">Sélectionne un job pour voir ses images.</p></div>
     </section>
   </main>
 
