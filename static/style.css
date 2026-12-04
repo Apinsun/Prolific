@@ -238,3 +238,14 @@ button.danger { background: #d9534f; color: #fff; }
 #theme-stats-box h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; color: var(--muted); }
 #theme-stats-box input { width: 200px; margin: 0; }
 #theme-stats-box .params-table { margin-top: 4px; }
+
+.msg-batch { margin: 14px 0 8px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+.msg { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; background: var(--input); }
+.msg-role { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); margin-bottom: 4px; }
+.msg.system .msg-role { color: #8ad0d0; }
+.msg.user .msg-role { color: #7cc0ff; }
+.msg.assistant .msg-role { color: #7fe0a0; }
+.msg.tool .msg-role { color: #ffc48a; }
+.msg-content { font-size: 12px; white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow: auto; }
+.msg-thinking { margin-top: 6px; padding: 6px 8px; background: #1d222c; border-left: 2px solid #d08aff; font-size: 11px; color: #c9a6e8; white-space: pre-wrap; word-break: break-word; max-height: 200px; overflow: auto; }
+.msg-toolcalls { margin-top: 6px; padding: 6px 8px; background: #1d222c; border-left: 2px solid #ffc48a; font-size: 11px; color: #d0b48a; white-space: pre-wrap; word-break: break-word; max-height: 200px; overflow: auto; }

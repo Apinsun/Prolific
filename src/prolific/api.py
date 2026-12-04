@@ -340,6 +340,18 @@ def build_api(
             },
         }
 
+    @router.get("/jobs/{job_id}/messages")
+    def job_messages(job_id: int) -> dict[str, Any]:
+        """Conversation exacte du LLM (system/user/assistant/tool) — debug/analyse."""
+        drafts = trace_logger.load_drafts(job_id=job_id) if trace_logger else []
+        return {
+            "job_id": job_id,
+            "conversations": [
+                {"batch_idx": d.get("batch_idx"), "messages": d.get("conversation", [])}
+                for d in drafts
+            ],
+        }
+
     @router.get("/stats/theme")
     def theme_stats(tag: str = "") -> dict[str, Any]:
         """Agrégats par thème (filtrés par tag si fourni)."""

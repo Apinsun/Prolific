@@ -334,6 +334,31 @@ async function loadThemeStats(tag = '') {
   $('#theme-stats-box').hidden = false;
 }
 
+function renderMessages(conversations) {
+  if (!conversations.length) return '<p class="meta">Aucune conversation tracée.</p>';
+  return conversations.map((conv) => {
+    const msgs = conv.messages.map((m) => {
+      let extra = '';
+      if (m.tool_calls && m.tool_calls.length) {
+        extra += `<div class="msg-toolcalls">🔧 ${escapeHtml(JSON.stringify(m.tool_calls))}</div>`;
+      }
+      if (m.thinking) {
+        extra += `<div class="msg-thinking">💭 ${escapeHtml(m.thinking)}</div>`;
+      }
+      return `<div class="msg ${m.role}">
+        <span class="msg-role">${escapeHtml(m.role)}</span>
+        <div class="msg-content">${escapeHtml(m.content || '') || '<em>(vide)</em>'}</div>${extra}
+      </div>`;
+    }).join('');
+    return `<h4 class="msg-batch">Batch ${conv.batch_idx ?? 0}</h4>${msgs}`;
+  }).join('');
+}
+
+async function loadJobMessages(id) {
+  const r = await api('/jobs/' + id + '/messages');
+  return renderMessages(r.conversations);
+}
+
 /* — détail d'un job — */
 async function loadJobDetail(id, { force = false } = {}) {
   currentJobId = id;
@@ -361,6 +386,7 @@ async function loadJobDetail(id, { force = false } = {}) {
       <button type="button" class="tab-btn ${detailTab === 'images' ? 'active' : ''}" data-tab="images">Images (${done.length})</button>
       <button type="button" class="tab-btn ${detailTab === 'params' ? 'active' : ''}" data-tab="params">Paramètres</button>
       <button type="button" class="tab-btn ${detailTab === 'stats' ? 'active' : ''}" data-tab="stats">Stats</button>
+      <button type="button" class="tab-btn ${detailTab === 'messages' ? 'active' : ''}" data-tab="messages">Messages</button>
     </div>
     <div class="tab-panel" id="panel-images" ${detailTab !== 'images' ? 'hidden' : ''}>
       <div class="thumbs">
@@ -373,10 +399,17 @@ async function loadJobDetail(id, { force = false } = {}) {
     <div class="tab-panel" id="panel-stats" ${detailTab !== 'stats' ? 'hidden' : ''}>
       <p class="meta">Chargement des stats…</p>
     </div>
+    <div class="tab-panel" id="panel-messages" ${detailTab !== 'messages' ? 'hidden' : ''}>
+      <p class="meta">Chargement de la conversation…</p>
+    </div>
   `;
   if (detailTab === 'stats') {
     try { $('#panel-stats').innerHTML = await loadJobStats(id); }
     catch (e) { $('#panel-stats').innerHTML = `<p class="error">Stats indisponibles : ${escapeHtml(e.message)}</p>`; }
+  }
+  if (detailTab === 'messages') {
+    try { $('#panel-messages').innerHTML = await loadJobMessages(id); }
+    catch (e) { $('#panel-messages').innerHTML = `<p class="error">Conversation indisponible : ${escapeHtml(e.message)}</p>`; }
   }
   const stop = $('#stop-btn');
   if (stop) stop.addEventListener('click', async () => {
@@ -415,13 +448,17 @@ async function loadJobDetail(id, { force = false } = {}) {
       detailTab = btn.dataset.tab;
       document.querySelectorAll('#job-detail .tab-btn').forEach((b) =>
         b.classList.toggle('active', b.dataset.tab === detailTab));
-      ['images', 'params', 'stats'].forEach((t) => {
+      ['images', 'params', 'stats', 'messages'].forEach((t) => {
         const p = $('#panel-' + t);
         if (p) p.hidden = t !== detailTab;
       });
       if (detailTab === 'stats') {
         try { $('#panel-stats').innerHTML = await loadJobStats(id); }
         catch (e) { $('#panel-stats').innerHTML = `<p class="error">Stats indisponibles : ${escapeHtml(e.message)}</p>`; }
+      }
+      if (detailTab === 'messages') {
+        try { $('#panel-messages').innerHTML = await loadJobMessages(id); }
+        catch (e) { $('#panel-messages').innerHTML = `<p class="error">Conversation indisponible : ${escapeHtml(e.message)}</p>`; }
       }
     });
   });

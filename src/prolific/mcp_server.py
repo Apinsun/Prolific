@@ -359,6 +359,18 @@ def build_mcp(
         }
 
     @mcp.tool()
+    def get_job_messages(job_id: int) -> dict[str, Any]:
+        """Conversation exacte du LLM (system/user/assistant/tool) d'un job."""
+        drafts = trace_logger.load_drafts(job_id=job_id) if trace_logger else []
+        return {
+            "job_id": job_id,
+            "conversations": [
+                {"batch_idx": d.get("batch_idx"), "messages": d.get("conversation", [])}
+                for d in drafts
+            ],
+        }
+
+    @mcp.tool()
     def get_theme_stats(tag: str = "") -> dict[str, Any]:
         """Agrégats par thème (filtrés par tag si fourni)."""
         drafts = trace_logger.load_drafts(tag=tag or None) if trace_logger else []
