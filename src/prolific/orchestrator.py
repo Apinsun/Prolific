@@ -209,7 +209,8 @@ class Orchestrator:
 
     # ── nœuds ─────────────────────────────────────────────────────────
     def _plan(self, state: OrchestratorState) -> dict:
-        if not self.comfyui.is_online():
+        # le mode draft_only (éval) ne génère pas d'image : ComfyUI pas requis
+        if not state.get("draft_only") and not self.comfyui.is_online():
             return {
                 "error": f"ComfyUI injoignable ({self.comfyui.url})",
                 "status": "failed",
