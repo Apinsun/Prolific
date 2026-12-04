@@ -21,6 +21,9 @@ MAX_TOOL_ITERATIONS = 6
 MAX_REFINE_ITERATIONS = 2       # retries sur min_words (contrainte molle, puis on laisse passer)
 MAX_TOOL_CALL_ATTEMPTS = 2      # essais pour un tool call invalide avant résultat de secours
 MAX_JSON_ATTEMPTS = 3           # essais pour un JSON final invalide, puis abandon
+MAX_TOOL_CALLS_PER_RESPONSE = 8  # cap caché anti-boucle : tool calls exécutés par réponse
+MAX_TOOL_CALLS_PER_JOB = 24      # cap caché anti-boucle : tool calls cumulés par job
+INTERRUPTION_MSG = "Rédige maintenant le JSON final, sans aucun nouvel appel d'outil."
 
 logger = logging.getLogger(__name__)
 
@@ -54,14 +57,17 @@ def _run_until_answer(
     messages: list,
     tool_calls_log: list[dict],
     exact_tool_calls: int = 0,
+    tool_call_budget: list[int] | None = None,
 ) -> AIMessage | None:
     """Boucle LLM↔outils jusqu'à une réponse finale (ou épuisement des itérations).
 
-    - `exact_tool_calls` : nombre STRICT de recherches à effectuer (0 = libre).
-      Le modèle est relancé s'il en fait moins ; ses appels excédentaires sont
-      ignorés une fois le budget atteint (anti-boucle).
-    - Un appel d'outil invalide est réessayé jusqu'à MAX_TOOL_CALL_ATTEMPTS fois,
-      puis on injecte un résultat de secours aléatoire.
+    Anti-boucle à trois niveaux :
+    - `exact_tool_calls` : budget STRICT (0 = libre) ;
+    - MAX_TOOL_CALLS_PER_RESPONSE : cap par réponse (les excédentaires sont ignorés) ;
+    - `tool_call_budget` : cap cumulé par job (liste [restant] partagée entre chunks).
+    Cap atteint → INTERRUPTION_MSG (texte figé du contrat).
+    Un appel d'outil invalide est réessayé jusqu'à MAX_TOOL_CALL_ATTEMPTS fois, puis
+    on injecte un résultat de secours aléatoire.
     """
     resp: AIMessage | None = None
     done_calls = 0
@@ -93,12 +99,25 @@ def _run_until_answer(
             break  # réponse finale
 
         logger.info("llm (%d) — %d tool call(s)", round_idx + 1, len(calls))
+        executed_this_response = 0
+        capped = False
         for call in calls:
-            # budget strict : on ignore les appels excédentaires
+            # caps anti-boucle : budget exact, cap/réponse, cap/job
             if exact_tool_calls and done_calls >= exact_tool_calls:
+                capped = True
+                break
+            if executed_this_response >= MAX_TOOL_CALLS_PER_RESPONSE:
+                capped = True
+                break
+            if tool_call_budget is not None and tool_call_budget[0] <= 0:
+                capped = True
                 break
 
             done_calls += 1
+            executed_this_response += 1
+            if tool_call_budget is not None:
+                tool_call_budget[0] -= 1
+
             tool = next((t for t in tools if t.name == call["name"]), None)
             failed = False
             if tool is None:
@@ -139,12 +158,9 @@ def _run_until_answer(
             else:
                 tool_failures = 0
 
-        # budget strict atteint : forcer la rédaction (anti-boucle)
-        if exact_tool_calls and done_calls >= exact_tool_calls:
-            messages.append(HumanMessage(content=(
-                "Tu as effectué le nombre exact de recherches demandé. Rédige maintenant "
-                "les prompts sans faire de nouvel appel d'outil."
-            )))
+        # cap atteint (budget exact ou cap caché) : message d'interruption figé
+        if capped or (exact_tool_calls and done_calls >= exact_tool_calls):
+            messages.append(HumanMessage(content=INTERRUPTION_MSG))
     return resp
 
 
@@ -276,6 +292,7 @@ def draft_prompts_agent(
     preset: str | None = None,
     forced_searches: int = 0,
     orientation: str | None = None,
+    tool_call_budget: list[int] | None = None,
 ) -> tuple[list[str], list[str | None], list[dict], list[dict]]:
     """Rédige `n` prompts via une boucle LLM↔outils, puis raffine si trop courts.
 
@@ -312,6 +329,7 @@ def draft_prompts_agent(
     resp = _run_until_answer(
         llm_with_tools, tools, messages, tool_calls_log,
         exact_tool_calls=effective_searches,
+        tool_call_budget=tool_call_budget,
     )
     raw = (
         resp.content if resp is not None and isinstance(resp.content, str)
@@ -339,7 +357,10 @@ def draft_prompts_agent(
             refine,
         )
         messages.append(HumanMessage(content=refine))
-        resp = _run_until_answer(llm_with_tools, tools, messages, tool_calls_log)
+        resp = _run_until_answer(
+            llm_with_tools, tools, messages, tool_calls_log,
+            tool_call_budget=tool_call_budget,
+        )
         if resp is None:
             break
         raw = resp.content if isinstance(resp.content, str) else str(resp.content)

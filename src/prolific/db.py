@@ -110,6 +110,7 @@ _COLUMN_MIGRATIONS = [
     ("jobs", "random_datasets", "TEXT"),
     ("jobs", "draft_only", "INTEGER NOT NULL DEFAULT 0"),
     ("jobs", "tag", "TEXT"),
+    ("jobs", "max_tokens", "INTEGER"),
 ]
 
 
@@ -198,6 +199,7 @@ class Database:
         random_datasets: list[str] | None = None,
         draft_only: bool = False,
         tag: str | None = None,
+        max_tokens: int | None = None,
         images_target: int | None = None,
     ) -> int:
         now = _now()
@@ -209,9 +211,10 @@ class Database:
                 random_tags, random_tags_count, model, filename_prefix, draft_batch_size,
                 enable_traces, preset, forced_searches, test_mode, random_datasets,
                 draft_only, tag,
+                max_tokens,
                 images_target, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 json.dumps(objective),
                 theme,
@@ -239,6 +242,7 @@ class Database:
                 json.dumps(random_datasets or []),
                 int(draft_only),
                 tag,
+                max_tokens,
                 images_target,
                 now,
                 now,

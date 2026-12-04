@@ -117,11 +117,12 @@ def build_mcp(
         draft_batch_size: int | None = None,
         enable_traces: bool = True,
         preset: str | None = None,
-        forced_searches: int = 0,
+        forced_searches: int | None = None,
         test_mode: bool = False,
         random_datasets: list[str] | None = None,
         draft_only: bool = False,
         tag: str | None = None,
+        max_tokens: int | None = None,
     ) -> int:
         """Crée et lance un job de génération.
 
@@ -148,12 +149,14 @@ def build_mcp(
             draft_batch_size: Taille max d'un lot de rédaction (None = tout en un appel).
             enable_traces: Écrire les traces (dataset de fine-tuning). Défaut True.
             preset: Nom d'un preset de prompt (voir prompts/presets/).
-            forced_searches: Nombre de recherches outils imposé avant la rédaction.
+            forced_searches: Nombre de recherches outils imposé avant la rédaction
+                (None = défaut : 3 si datasets, sinon 0).
             test_mode: Mode test : traces et métriques dans traces/test/ (pas de traces normales).
             random_datasets: Datasets où piocher l'aléatoire (None = datasets de recherche).
             draft_only: Mode éval : rédige puis termine (pas de génération,
                 traces dans traces/eval/).
             tag: Étiquette libre (ex. 'eval:v3') pour regrouper/filtrer les runs.
+            max_tokens: Plafond de tokens par réponse LLM (anti-boucle). None = défaut config.
         """
         if objective_type == "count":
             if not n:
@@ -165,6 +168,10 @@ def build_mcp(
             objective = {"type": "duration", "minutes": int(minutes)}
         else:
             raise ValueError("objective_type doit être 'count' ou 'duration'")
+
+        fs = forced_searches
+        if fs is None:
+            fs = 3 if datasets else 0
 
         return orchestrator.submit(
             theme=theme,
@@ -187,11 +194,12 @@ def build_mcp(
             draft_batch_size=draft_batch_size,
             enable_traces=enable_traces,
             preset=preset,
-            forced_searches=forced_searches,
+            forced_searches=fs,
             test_mode=test_mode,
             random_datasets=random_datasets,
             draft_only=draft_only,
             tag=tag,
+            max_tokens=max_tokens,
         )
 
     @mcp.tool()

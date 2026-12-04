@@ -14,6 +14,7 @@ class LLMConfig(BaseModel):
     provider: str = "ollama"
     base_url: str = "http://localhost:11434"
     model: str = ""
+    max_tokens: int = 6144      # num_predict (anti-boucle : plafond de tokens par réponse)
 
 
 class ComfyUIConfig(BaseModel):

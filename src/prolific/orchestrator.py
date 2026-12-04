@@ -32,7 +32,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
-from prolific.agent import draft_prompts_agent
+from prolific.agent import MAX_TOOL_CALLS_PER_JOB, draft_prompts_agent
 from prolific.clients.comfyui import ComfyUIClient
 from prolific.clients.ollama import OllamaClient
 from prolific.config import Config
@@ -80,6 +80,7 @@ class OrchestratorState(TypedDict, total=False):
     random_datasets: list[str] | None
     draft_only: bool
     tag: str | None
+    max_tokens: int | None
 
     # état d'exécution (construit au fil du graphe)
     batch_size: int
@@ -132,19 +133,27 @@ class Orchestrator:
         self.prompts_dir = prompts_dir
         self.trace_logger = trace_logger
 
-        def _make_llm(model: str, temperature: float | None, reasoning: bool = True):
+        def _make_llm(
+            model: str,
+            temperature: float | None,
+            reasoning: bool = True,
+            max_tokens: int | None = None,
+        ):
             base_url = self.config.llm.base_url
+            num_predict = max_tokens or self.config.llm.max_tokens
             # Inkling 2 (`inkling2_loop`) : think=true → 400 ; on capture le
             # raisonnement via InklingChatOllama (think=false + champ `thinking`).
             if "inkling" in model.lower():
                 return InklingChatOllama(
-                    model=model, base_url=base_url, temperature=temperature
+                    model=model, base_url=base_url, temperature=temperature,
+                    num_predict=num_predict,
                 )
             return ChatOllama(
                 model=model,
                 base_url=base_url,
                 temperature=temperature,
                 reasoning=reasoning,
+                num_predict=num_predict,
             )
 
         self._llm_factory = llm_factory or _make_llm
@@ -249,6 +258,7 @@ class Orchestrator:
         history: list[str],
         datasets: list[str],
         random_terms: list[list[str]],
+        tool_call_budget: list[int] | None = None,
     ):
         """Rédige un chunk, en repliant sur un LLM sans reasoning si le modèle ne pense pas."""
         try:
@@ -266,6 +276,7 @@ class Orchestrator:
                 preset=state.get("preset"),
                 forced_searches=state.get("forced_searches", 0),
                 orientation=state.get("orientation"),
+                tool_call_budget=tool_call_budget,
             )
         except Exception as exc:  # noqa: BLE001
             if "does not support thinking" not in str(exc):
@@ -291,6 +302,7 @@ class Orchestrator:
                 preset=state.get("preset"),
                 forced_searches=state.get("forced_searches", 0),
                 orientation=state.get("orientation"),
+                tool_call_budget=tool_call_budget,
             )
 
     def _draft(self, state: OrchestratorState) -> dict:
@@ -321,7 +333,7 @@ class Orchestrator:
         random_datasets = state.get("random_datasets") or datasets
         model = state.get("model") or self.config.llm.model
         temperature = state.get("temperature")  # None = défaut du modèle Ollama
-        llm = self._llm_factory(model, temperature)
+        llm = self._llm_factory(model, temperature, max_tokens=state.get("max_tokens"))
 
         # Combien de prompts rédiger dans cette passe ?
         #  - mode count : tout ce qui reste → on pré-rédige l'intégralité du job,
@@ -343,6 +355,8 @@ class Orchestrator:
         all_prompts: list[str] = []
         all_orientations: list[str | None] = []
         stalled = state.get("stalled", 0)
+        # budget anti-boucle partagé sur tous les chunks du job (24 tool calls max)
+        tool_call_budget = [MAX_TOOL_CALLS_PER_JOB]
 
         # libère la VRAM de ComfyUI pour laisser la place au LLM (cycle swap)
         if state.get("swap_vram"):
@@ -373,6 +387,7 @@ class Orchestrator:
                 prompts, orientations, tool_calls, conversation = self._draft_chunk(
                     llm, tools, n_chunk=n_chunk, state=state, history=history,
                     datasets=datasets, random_terms=random_terms,
+                    tool_call_budget=tool_call_budget,
                 )
             except Exception as exc:  # noqa: BLE001
                 if all_prompts:
@@ -771,6 +786,7 @@ class Orchestrator:
         random_datasets: list[str] | None = None,
         draft_only: bool = False,
         tag: str | None = None,
+        max_tokens: int | None = None,
     ) -> int:
         """Crée un job en base et l'enfile dans la file FIFO. Retourne job_id."""
         entry = self.manifest.get(workflow, {})
@@ -807,6 +823,7 @@ class Orchestrator:
             random_datasets=random_datasets,
             draft_only=draft_only,
             tag=tag,
+            max_tokens=max_tokens,
             images_target=images_target,
         )
         self.db.update_job(job_id, status="queued")
@@ -843,6 +860,7 @@ class Orchestrator:
             "random_datasets": random_datasets,
             "draft_only": draft_only,
             "tag": tag,
+            "max_tokens": max_tokens,
         }
 
         self._stop_events[job_id] = threading.Event()

@@ -44,11 +44,12 @@ class JobCreate(BaseModel):
     draft_batch_size: int | None = None
     enable_traces: bool = True
     preset: str | None = None
-    forced_searches: int = 0
+    forced_searches: int | None = None   # None → défaut : 3 si datasets, sinon 0
     test_mode: bool = False
     random_datasets: list[str] | None = None
     draft_only: bool = False
     tag: str | None = None
+    max_tokens: int | None = None
 
 
 def build_api(
@@ -130,6 +131,11 @@ def build_api(
         else:
             raise HTTPException(status_code=400, detail="objective_type invalide")
 
+        # défaut anti-boucle : 3 recherches si des datasets sont sélectionnés (0 sinon)
+        forced_searches = payload.forced_searches
+        if forced_searches is None:
+            forced_searches = 3 if payload.datasets else 0
+
         job_id = orchestrator.submit(
             theme=payload.theme,
             workflow=payload.workflow,
@@ -152,11 +158,12 @@ def build_api(
             draft_batch_size=payload.draft_batch_size,
             enable_traces=payload.enable_traces,
             preset=payload.preset,
-            forced_searches=payload.forced_searches,
+            forced_searches=forced_searches,
             test_mode=payload.test_mode,
             random_datasets=payload.random_datasets,
             draft_only=payload.draft_only,
             tag=payload.tag,
+            max_tokens=payload.max_tokens,
         )
         return {"job_id": job_id}
 
