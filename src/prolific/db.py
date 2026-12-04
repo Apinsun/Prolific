@@ -118,6 +118,7 @@ _COLUMN_MIGRATIONS = [
     ("jobs", "jaccard_enabled", "INTEGER"),
     ("jobs", "jaccard_threshold", "REAL"),
     ("jobs", "max_regenerations", "INTEGER"),
+    ("jobs", "prompts_done", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 
@@ -340,6 +341,7 @@ class Database:
         error: str | None = None,
         images_done: int | None = None,
         images_target: int | None = None,
+        prompts_done: int | None = None,
         started_at: str | None = None,
         finished_at: str | None = None,
     ) -> None:
@@ -360,6 +362,9 @@ class Database:
         if images_target is not None:
             sets.append("images_target = ?")
             params.append(images_target)
+        if prompts_done is not None:
+            sets.append("prompts_done = ?")
+            params.append(prompts_done)
         if started_at is not None:
             sets.append("started_at = ?")
             params.append(started_at)

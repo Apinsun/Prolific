@@ -129,11 +129,14 @@ function formToPayload() {
 function renderJobList(jobs) {
   return jobs.map((j) => {
     const current = j.id === currentJobId ? ' current' : '';
+    const progress = j.draft_only
+      ? `<span class="job-progress">${j.prompts_done ?? 0} prompts</span>`
+      : `<span class="job-progress">${j.images_done}/${j.images_target ?? '—'}</span>`;
     return `
     <li class="job${current}" data-id="${j.id}">
       <span class="job-id">#${j.id}</span>
       <span class="job-theme">${escapeHtml(j.theme)} ${tagBadge(j.tag)}</span>
-      <span class="job-progress">${j.images_done}/${j.images_target ?? '—'}</span>
+      ${progress}
       <span class="badge state-${j.state ?? j.status}">${stateLabel(j)}</span>
       <button type="button" class="reuse-btn ghost" data-id="${j.id}" title="Copier les paramètres dans le formulaire">Réutiliser</button>
     </li>
@@ -287,6 +290,7 @@ function renderJobParams(job) {
     ['Seuil Jaccard', job.jaccard_threshold != null ? job.jaccard_threshold : 'défaut global'],
     ['Régénérations Jaccard', job.max_regenerations != null ? job.max_regenerations : 'défaut global'],
     ['Traces', yn(job.enable_traces)],
+    ['Prompts rédigés', job.prompts_done != null ? job.prompts_done : '—'],
     ['Statut', escapeHtml(job.status ?? '')],
     ['Étape', stateLabel(job)],
     ['Créé le', d(job.created_at)],
@@ -373,7 +377,7 @@ async function loadJobDetail(id, { force = false } = {}) {
   $('#job-detail').dataset.jobId = id;
   $('#job-detail').innerHTML = `
     <h3>Job #${job.id} <span class="badge state-${job.state ?? job.status}">${stateLabel(job)}</span> ${tagBadge(job.tag)}</h3>
-    <p class="meta">workflow : ${escapeHtml(job.workflow)} · style : ${escapeHtml(job.style ?? '—')} · ${job.images_done}/${job.images_target ?? '—'} images</p>
+    <p class="meta">workflow : ${escapeHtml(job.workflow)} · style : ${escapeHtml(job.style ?? '—')} · ${job.draft_only ? `${job.prompts_done ?? 0} prompts` : `${job.images_done}/${job.images_target ?? '—'} images`}</p>
     ${job.error ? `<p class="error">${escapeHtml(job.error)}</p>` : ''}
     ${running ? '<button id="stop-btn" type="button">Arrêter</button>' : ''}
     ${job.status === 'paused' ? '<button id="resume-btn" type="button">Reprendre</button>' : ''}

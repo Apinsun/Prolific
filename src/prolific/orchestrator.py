@@ -587,6 +587,11 @@ class Orchestrator:
             history = (history + prompts)[-self.MAX_HISTORY :]
             stalled = 0
 
+        # compte les prompts rédigés (utile pour le mode draft_only, sans images)
+        if all_prompts:
+            current = (self.db.get_job(job_id) or {}).get("prompts_done") or 0
+            self.db.update_job(job_id, prompts_done=current + len(all_prompts))
+
         if not all_prompts and total_needed > 0:
             return {
                 "prompts": [],
