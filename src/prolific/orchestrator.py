@@ -103,6 +103,18 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _tag_set(prompt: str) -> set[str]:
+    """Ensemble des tags d'un prompt (normalisés lowercase + underscores)."""
+    return {t.strip().lower().replace(" ", "_") for t in prompt.split(",") if t.strip()}
+
+
+def _jaccard(a: set, b: set) -> float:
+    """Similarité de Jaccard entre deux ensembles de tags."""
+    if not a and not b:
+        return 1.0
+    return len(a & b) / len(a | b)
+
+
 class Orchestrator:
     """Construit et exécute le StateGraph pour un job donné."""
 
@@ -144,12 +156,16 @@ class Orchestrator:
             base_url = self.config.llm.base_url
             num_predict = max_tokens or self.config.llm.max_tokens
             client_kwargs = {"timeout": self.config.llm.timeout_seconds}
+            num_ctx = self.config.llm.num_ctx
+            repeat_penalty = self.config.llm.repeat_penalty
             # Inkling 2 (`inkling2_loop`) : think=true → 400 ; on capture le
             # raisonnement via InklingChatOllama (think=false + champ `thinking`).
             if "inkling" in model.lower():
                 return InklingChatOllama(
                     model=model, base_url=base_url, temperature=temperature,
                     num_predict=num_predict, client_kwargs=client_kwargs,
+                    num_ctx=num_ctx,
+                    repeat_penalty=repeat_penalty,
                 )
             return ChatOllama(
                 model=model,
@@ -158,6 +174,8 @@ class Orchestrator:
                 reasoning=reasoning,
                 num_predict=num_predict,
                 client_kwargs=client_kwargs,
+                num_ctx=num_ctx,
+                repeat_penalty=repeat_penalty,
             )
 
         self._llm_factory = llm_factory or _make_llm
@@ -358,8 +376,21 @@ class Orchestrator:
         else:
             total_needed = chunk_size
 
+        # l'historique montré au modèle exclut les parties FIXES (prefix/suffix/
+        # visible_prefix) : sinon il risquerait de les retirer au batch suivant.
+        fixed_parts = [
+            p for p in (state.get("positive_prefix"), state.get("positive_suffix"),
+                        state.get("visible_prefix"))
+            if p
+        ]
+
+        def _variable(prompt: str) -> str:
+            for fix in fixed_parts:
+                prompt = prompt.replace(fix, "")
+            return prompt.strip().strip(",").strip()
+
         history = [
-            img["positive"] for img in self.db.list_images(job_id)
+            _variable(img["positive"]) for img in self.db.list_images(job_id)
         ][-self.MAX_HISTORY :]
 
         all_prompts: list[str] = []
@@ -368,6 +399,7 @@ class Orchestrator:
         # budget anti-boucle partagé sur tous les chunks du job (24 tool calls max)
         tool_call_budget = [MAX_TOOL_CALLS_PER_JOB]
         batch_idx = 0
+        prev_batch_tags: set[str] | None = None
 
         # libère la VRAM de ComfyUI pour laisser la place au LLM (cycle swap)
         if state.get("swap_vram"):
@@ -465,6 +497,18 @@ class Orchestrator:
                     eval_mode=state.get("draft_only", False),
                 )
             batch_idx += 1
+            # dédup approximative vs batch précédent (sur la partie variable)
+            cur_tags: set[str] = set()
+            for p in prompts:
+                cur_tags |= _tag_set(_variable(p))
+            if prev_batch_tags is not None and prompts:
+                sim = _jaccard(cur_tags, prev_batch_tags)
+                if sim > 0.8:
+                    logger.warning(
+                        "job %s — batch %d très similaire au précédent (Jaccard=%.2f)",
+                        job_id, batch_idx - 1, sim,
+                    )
+            prev_batch_tags = cur_tags
             if trace and (state.get("test_mode") or state.get("draft_only")):
                 errors = [
                     {"name": tc.get("name"), "args": tc.get("args"), "error": tc.get("result")}

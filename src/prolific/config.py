@@ -16,6 +16,8 @@ class LLMConfig(BaseModel):
     model: str = ""
     max_tokens: int = 6144      # num_predict (anti-boucle : plafond de tokens par réponse)
     timeout_seconds: float = 180.0  # timeout HTTP par requête LLM
+    num_ctx: int = 32768        # fenêtre de contexte (tools + history + glossaire)
+    repeat_penalty: float | None = None  # pénalité de répétition (1.1 à tester en P3)
 
 
 class ComfyUIConfig(BaseModel):
