@@ -86,15 +86,18 @@ def build_mcp(
         return rag.search(concept, datasets=datasets, top_k=top_k, category=category)
 
     @mcp.tool()
-    def list_categories(dataset: str | None = None, max_depth: int = 2) -> list[dict[str, Any]]:
+    def list_categories(
+        dataset: str | None = None, path: str | None = None, max_depth: int = 2
+    ) -> list[dict[str, Any]]:
         """Catégories des datasets RAG, en arbre limité à `max_depth` (défaut 2).
 
+        `path` (ex. ``attire > headwear``) zoome sur une branche ; sinon racine.
         Chaque nœud a `name`, `is_tag` (True = tag danbooru valide, False = simple
-        catégorie) et éventuellement `children` ou `has_more`. Chaque `name` est une
-        catégorie valide pour `category` dans search_terms/random_term.
+        catégorie) et éventuellement `children`, `tags` ou `has_more`. Chaque `name`
+        est une catégorie valide pour `category` dans search_terms/random_term.
         """
         datasets = [dataset] if dataset else None
-        return rag.list_categories(datasets, max_depth=max_depth)
+        return rag.list_categories(datasets, path=path, max_depth=max_depth)
 
     @mcp.tool()
     def random_term(

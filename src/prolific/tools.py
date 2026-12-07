@@ -39,20 +39,26 @@ def make_list_categories_tool(rag: RagIndex, datasets: list[str]) -> Callable:
     """Fabrique l'outil `list_categories` (catégories disponibles des datasets actifs)."""
 
     @tool
-    def list_categories(max_depth: int = 2) -> str:
+    def list_categories(path: str | None = None, max_depth: int = 2) -> str:
         """Liste les catégories disponibles dans les datasets actifs, sous forme d'arbre.
 
         Args:
-            max_depth: Profondeur max d'affichage (défaut 2 : niveau racine + un niveau).
-                Augmente-le pour plus de détails, diminue-le pour un aperçu.
+            path: Chemin `général > spécifique` pour zoomer sur une branche
+                (ex. ``attire > headwear``). Omets-le pour voir la racine.
+            max_depth: Profondeur max d'affichage depuis la racine (ou `path`).
+                Défaut 2 (niveau racine + un niveau). Augmente-le pour plus de détails.
 
         Returns:
-            Chaîne JSON : liste de nœuds {name, is_tag, children?|has_more?}.
+            Chaîne JSON : liste de nœuds {name, is_tag, children?|tags?|has_more?}.
             `is_tag`=true → le nom est aussi un tag danbooru valide (utilisable
             directement) ; `is_tag`=false → simple catégorie de regroupement.
+            `tags` = tags directement sous un nœud (quand `max_depth` est atteint).
             Chaque `name` est une catégorie valide pour search_terms(category=…).
         """
-        return json.dumps(rag.list_categories(datasets, max_depth=max_depth), ensure_ascii=False)
+        return json.dumps(
+            rag.list_categories(datasets, path=path, max_depth=max_depth),
+            ensure_ascii=False,
+        )
 
     return list_categories
 

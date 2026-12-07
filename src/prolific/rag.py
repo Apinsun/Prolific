@@ -178,8 +178,8 @@ class RagIndex:
         suggestions propre (la validité, elle, utilise la whitelist entière).
         """
         tags = [
-            l.strip() for l in path.read_text(encoding="utf-8").splitlines()
-            if l.strip() and "_(" not in l and len(l.strip()) >= 2
+            line.strip() for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and "_(" not in line and len(line.strip()) >= 2
         ]
         name = "rag_whitelist"
         self._drop_collection(name)
@@ -287,16 +287,27 @@ class RagIndex:
         return to_list(root, "")
 
     def list_categories(
-        self, datasets: list[str] | None = None, max_depth: int = 2
+        self,
+        datasets: list[str] | None = None,
+        path: str | None = None,
+        max_depth: int = 2,
     ) -> list[dict[str, Any]]:
         """Catégories des datasets (tous si None), en arbre limité à `max_depth`.
 
-        Chaque nœud = {name, is_tag, children? | has_more?} :
+        Args:
+            datasets: ids de datasets/dossiers (ou un seul, en string) ; None = tous.
+            path: chemin `général > spécifique` (ex. ``attire > headwear``) pour zoomer
+                sur une branche. None = racine.
+            max_depth: profondeur max affichée depuis la racine (ou depuis `path`).
+
+        Chaque nœud = {name, is_tag, children? | tags? | has_more?} :
         - `is_tag` : le nom est aussi un tag danbooru valide (sinon simple catégorie) ;
+        - `tags` : tags directement sous ce nœud (quand on atteint `max_depth`) ;
         - `has_more` : des sous-catégories existent au-delà de `max_depth`.
         Toute clé (à toute profondeur) reste une catégorie valide pour
         `search_terms(category=…)` (les descendants sont inclus).
         """
+        datasets = self._normalize_datasets(datasets)
         if datasets is None:
             datasets = self.list_datasets()
         else:
@@ -311,18 +322,70 @@ class RagIndex:
             raw = metadata.get("categories") or "[]"
             try:
                 for p in json.loads(raw):
-                    levels = [l for l in str(p).split(">") if l]
+                    levels = [lv for lv in str(p).split(">") if lv]
                     if levels and levels not in paths:
                         paths.append(levels)
             except (json.JSONDecodeError, TypeError):
                 pass
-        return self._flatten_category_tree(self._build_category_tree(paths), max_depth)
+        tree = self._build_category_tree(paths)
+        tree = self._collapse_single_child_chains(tree)
+        if path:
+            tree = self._navigate_tree(tree, path)
+        return self._flatten_category_tree(tree, max_depth)
+
+    @staticmethod
+    def _normalize_datasets(
+        datasets: list[str] | str | None,
+    ) -> list[str] | None:
+        """Coerce `datasets` en liste (ou None), pour tolérer une string seule."""
+        if datasets is None:
+            return None
+        if isinstance(datasets, str):
+            return [datasets]
+        return datasets
+
+    @staticmethod
+    def _navigate_tree(tree: dict, path: str) -> dict:
+        """Descend dans `tree` le long de `path` (``a > b > c``) ; retourne le sous-arbre."""
+        levels = [lv.strip() for lv in path.split(">") if lv.strip()]
+        if not levels:
+            return tree
+        node: Any = tree
+        for level in levels:
+            if not isinstance(node, dict) or level not in node:
+                return {}
+            node = node[level]
+        # Ré-encapsule le nœud cible pour que son nom apparaisse en racine.
+        return {levels[-1]: node}
+
+    @staticmethod
+    def _collapse_single_child_chains(tree: dict) -> dict:
+        """Fusionne les chaînes pass-through (nœud à un seul enfant, non-tag).
+
+        ``covering > body parts > covering_privates`` devient
+        ``covering > covering_privates`` (le nom intermédiaire inutile est retiré).
+        Les noms qui sont de vrais tags sont conservés (ne jamais masquer un tag).
+        """
+        checker = get_tag_checker()
+        out: dict = {}
+        for name, children in tree.items():
+            collapsed = RagIndex._collapse_single_child_chains(children)
+            if len(collapsed) == 1 and not checker.is_valid(name):
+                child_name, child_subtree = next(iter(collapsed.items()))
+                out[child_name] = child_subtree
+            else:
+                out[name] = collapsed
+        return out
 
     @staticmethod
     def _flatten_category_tree(
-        tree: dict, max_depth: int, depth: int = 1
+        tree: dict, max_depth: int, depth: int = 1, max_tags: int = 20
     ) -> list[dict[str, Any]]:
-        """Convertit l'arbre de catégories en liste annotée, limitée en profondeur."""
+        """Convertit l'arbre de catégories en liste annotée, limitée en profondeur.
+
+        Au niveau `max_depth`, expose les tags directs (`tags`) et signale les
+        sous-catégories restantes (`has_more`), au lieu d'un simple `has_more`.
+        """
         checker = get_tag_checker()
         out: list[dict[str, Any]] = []
         for name in sorted(tree):
@@ -331,10 +394,19 @@ class RagIndex:
             if children:
                 if depth < max_depth:
                     node["children"] = RagIndex._flatten_category_tree(
-                        children, max_depth, depth + 1
+                        children, max_depth, depth + 1, max_tags
                     )
                 else:
-                    node["has_more"] = True
+                    leaf_tags = sorted(
+                        k for k, v in children.items() if not v and checker.is_valid(k)
+                    )
+                    sub_cats = [k for k, v in children.items() if v]
+                    if leaf_tags:
+                        node["tags"] = leaf_tags[:max_tags]
+                        if len(leaf_tags) > max_tags:
+                            node["tags_truncated"] = len(leaf_tags)
+                    if sub_cats:
+                        node["has_more"] = True
             out.append(node)
         return out
 
@@ -393,13 +465,13 @@ class RagIndex:
         seen_flat: set[str] = set()
         paths: list[list[str]] = []
         for part in re.split(r"[|;]", _clean(value)):
-            levels = [l.strip() for l in part.split(">") if l.strip()]
+            levels = [lv.strip() for lv in part.split(">") if lv.strip()]
             if not levels:
                 continue
-            for l in levels:
-                if l not in seen_flat:
-                    seen_flat.add(l)
-                    flat.append(l)
+            for lv in levels:
+                if lv not in seen_flat:
+                    seen_flat.add(lv)
+                    flat.append(lv)
             if levels not in paths:
                 paths.append(levels)
         return flat, paths
