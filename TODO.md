@@ -35,3 +35,9 @@ La vraie reprise est implémentée :
 - Servir les images depuis Prolific (pour que les miniatures marchent sans ComfyUI).
 - Jobs de rédaction parallèles (le worker est unique ; la génération reste limitée
   par la VRAM, mais la rédaction de plusieurs jobs pourrait tourner en parallèle).
+- **Stockage des conversations par job** : `traces/eval/drafts.jsonl` pèse 303 Mo et
+  `load_drafts` relit tout à chaque appel (~1,3 s). Direction retenue si on change
+  quelque chose : un stockage de conversations **par job** (plutôt qu'un index SQLite
+  d'offsets à côté du JSONL, ou SQLite comme store primaire). C'est un changement de
+  format de trace → à passer par CONTRATS.md §2/§6 + coordination finetune (lecture en
+  lecture seule). Pas pour aujourd'hui.
