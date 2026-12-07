@@ -14,7 +14,7 @@ from prolific.db import Database, serialize_job
 from prolific.orchestrator import Orchestrator
 from prolific.prompting import build_draft_system, build_draft_user, list_presets
 from prolific.rag import RagIndex
-from prolific.stats import compute_job_stats
+from prolific.stats import compute_job_stats, compute_theme_stats
 from prolific.traces import TraceLogger
 
 STYLES = ["tags", "prose", "hybrid"]
@@ -315,7 +315,8 @@ def build_api(
         if fs > 0 and datasets:
             user += (
                 f"\n\nIMPORTANT : effectue exactement {fs} recherches avec les "
-                f"outils (search_terms, list_categories ou random_term) avant de rédiger les prompts."
+                f"outils (search_terms, list_categories ou random_term) "
+                f"avant de rédiger les prompts."
             )
         return {"system": system, "user": user, "forced_searches": fs}
 
@@ -360,20 +361,6 @@ def build_api(
     def theme_stats(tag: str = "") -> dict[str, Any]:
         """Agrégats par thème (filtrés par tag si fourni)."""
         drafts = trace_logger.load_drafts(tag=tag or None) if trace_logger else []
-        agg: dict[str, dict[str, Any]] = {}
-        for d in drafts:
-            theme = d.get("theme") or "(sans thème)"
-            a = agg.setdefault(theme, {"prompts": 0, "tags": 0, "tool_calls": 0, "tokens": 0})
-            prompts = d.get("prompts", [])
-            a["prompts"] += len(prompts)
-            a["tags"] += sum(len([t for t in p.split(",") if t.strip()]) for p in prompts)
-            a["tool_calls"] += len(d.get("tool_calls", []))
-            a["tokens"] += (d.get("usage") or {}).get("tokens") or 0
-        themes = [
-            {**a, "theme": theme, "avg_tags": round(a["tags"] / a["prompts"], 2) if a["prompts"] else 0}
-            for theme, a in agg.items()
-        ]
-        themes.sort(key=lambda x: -x["prompts"])
-        return {"themes": themes}
+        return {"themes": compute_theme_stats(drafts)}
 
     return router

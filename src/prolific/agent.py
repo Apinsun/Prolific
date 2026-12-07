@@ -19,7 +19,8 @@ from prolific.prompting import (
 from prolific.tagcheck import get_tag_checker, normalize_tag
 
 MAX_TOOL_ITERATIONS = 6
-MAX_REFINE_ITERATIONS = 1       # retry sur min_words (contrainte molle, sans outils, puis on laisse passer)
+# retry sur min_words (contrainte molle, sans outils, puis on laisse passer)
+MAX_REFINE_ITERATIONS = 1
 MAX_TOOL_CALL_ATTEMPTS = 2      # essais pour un tool call invalide avant résultat de secours
 MAX_JSON_ATTEMPTS = 3           # essais pour un JSON final invalide, puis abandon
 MAX_TOOL_CALLS_PER_RESPONSE = 8  # cap caché anti-boucle : tool calls exécutés par réponse
@@ -173,7 +174,8 @@ def _check_and_correct_tags(
         + "\n\n"
         "Réponds UNIQUEMENT avec le JSON complet corrigé :\n"
         "- remplace CHAQUE tag invalide par un tag valide et PERTINENT pour le thème ;\n"
-        "- tu peux utiliser une suggestion, l'adapter, ou choisir toi-même un tag valide plus approprié ;\n"
+        "- tu peux utiliser une suggestion, l'adapter, ou choisir toi-même un "
+        "tag valide plus approprié ;\n"
         "- ne réutilise JAMAIS un tag invalide ;\n"
         "- garde tous les tags valides inchangés, même nombre de prompts, même ordre."
     )

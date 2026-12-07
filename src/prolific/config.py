@@ -70,7 +70,8 @@ class Config(BaseModel):
     rag: RagConfig = Field(default_factory=RagConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     dedup: DedupConfig = Field(default_factory=DedupConfig)
-    check_tags: bool = True       # vérification des tags contre la whitelist danbooru (SPEC_CHECK_TAGS.md)
+    # vérification des tags contre la whitelist danbooru (SPEC_CHECK_TAGS.md)
+    check_tags: bool = True
     traces: TracesConfig = Field(default_factory=TracesConfig)
 
 

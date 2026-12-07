@@ -14,12 +14,21 @@ logger = logging.getLogger(__name__)
 
 WHITELIST_PATH = Path("data/whitelist.txt")
 
-_INVALID_CHARS = re.compile(r"[^a-z0-9]+")
+_SEPARATORS = re.compile(r"[ _-]+")
+_SPECIAL_CHARS = re.compile(r"[^a-z0-9 _-]")
 
 
 def normalize_tag(tag: str) -> str:
-    """Minuscules + tout caractère non [a-z0-9] → `_` + trim des `_`."""
-    return _INVALID_CHARS.sub("_", tag.strip().lower()).strip("_")
+    """Minuscules + séparateurs (espace/tiret/underscore) → `_` + trim des `_`.
+
+    Les tags « spéciaux » (émotes `:3`, `!`, `^_^`, suffixes `_(x)`…) contenant un
+    caractère hors [a-z0-9 _-] sont conservés tels quels (minuscules), pour ne pas
+    les écraser (ex. `:3` ne doit pas devenir `3`).
+    """
+    tag = tag.strip().lower()
+    if _SPECIAL_CHARS.search(tag):
+        return tag
+    return _SEPARATORS.sub("_", tag).strip("_")
 
 
 class TagChecker:
