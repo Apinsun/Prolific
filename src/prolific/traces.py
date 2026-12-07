@@ -173,15 +173,38 @@ class TraceLogger:
                 kept.append(line)
             path.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
 
+    @staticmethod
+    def subdir_for_job(*, draft_only: bool = False, test_mode: bool = False) -> str:
+        """Sous-répertoire de traces d'un job ('prod', 'test' ou 'eval')."""
+        if draft_only:
+            return "eval"
+        if test_mode:
+            return "test"
+        return "prod"
+
+    def _bases(self, subdir: str | None) -> list[Path]:
+        if subdir == "test":
+            return [self.test_directory]
+        if subdir == "eval":
+            return [self.eval_directory]
+        if subdir == "prod":
+            return [self.directory]
+        return [self.directory, self.test_directory, self.eval_directory]
+
     def load_drafts(
         self,
         *,
         job_id: int | None = None,
         tag: str | None = None,
+        subdir: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Charge les entrées drafts (prod + test + eval), filtrées par job_id et/ou tag."""
+        """Charge les entrées drafts, filtrées par job_id et/ou tag.
+
+        `subdir` limite la lecture à un répertoire ('prod', 'test' ou 'eval') ;
+        None (défaut) lit les trois.
+        """
         out: list[dict[str, Any]] = []
-        for base in (self.directory, self.test_directory, self.eval_directory):
+        for base in self._bases(subdir):
             path = base / "drafts.jsonl"
             if not path.exists():
                 continue

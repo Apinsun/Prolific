@@ -94,6 +94,16 @@ def build_api(
         job["images"] = images
         return job
 
+    def _job_trace_subdir(job_id: int) -> str | None:
+        """Sous-répertoire de traces d'un job (None si job inconnu → lit tout)."""
+        job = db.get_job(job_id)
+        if job is None:
+            return None
+        return TraceLogger.subdir_for_job(
+            draft_only=bool(job.get("draft_only")),
+            test_mode=bool(job.get("test_mode")),
+        )
+
     @router.get("/config")
     def get_config() -> dict[str, Any]:
         models: list[str] = []
@@ -323,14 +333,20 @@ def build_api(
     @router.get("/jobs/{job_id}/stats")
     def job_stats(job_id: int) -> dict[str, Any]:
         """Stats d'un job : base + diversité (Jaccard) + réutilisation des termes."""
-        drafts = trace_logger.load_drafts(job_id=job_id) if trace_logger else []
+        drafts = (
+            trace_logger.load_drafts(job_id=job_id, subdir=_job_trace_subdir(job_id))
+            if trace_logger else []
+        )
         images = db.list_images(job_id)
         return compute_job_stats(job_id, drafts, images)
 
     @router.get("/jobs/{job_id}/messages")
     def job_messages(job_id: int) -> dict[str, Any]:
         """Conversation exacte du LLM (system/user/assistant/tool) — debug/analyse."""
-        drafts = trace_logger.load_drafts(job_id=job_id) if trace_logger else []
+        drafts = (
+            trace_logger.load_drafts(job_id=job_id, subdir=_job_trace_subdir(job_id))
+            if trace_logger else []
+        )
         return {
             "job_id": job_id,
             "conversations": [
@@ -342,7 +358,10 @@ def build_api(
     @router.get("/jobs/{job_id}/drafts")
     def job_drafts(job_id: int) -> dict[str, Any]:
         """Prompts rédigés d'un job (utile pour le mode draft_only, sans images)."""
-        drafts = trace_logger.load_drafts(job_id=job_id) if trace_logger else []
+        drafts = (
+            trace_logger.load_drafts(job_id=job_id, subdir=_job_trace_subdir(job_id))
+            if trace_logger else []
+        )
         return {
             "job_id": job_id,
             "drafts": [

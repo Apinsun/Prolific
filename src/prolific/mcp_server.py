@@ -351,17 +351,33 @@ def build_mcp(
             )
         return {"system": system, "user": user, "forced_searches": fs}
 
+    def _job_trace_subdir(job_id: int) -> str | None:
+        """Sous-répertoire de traces d'un job (None si job inconnu → lit tout)."""
+        job = db.get_job(job_id)
+        if job is None:
+            return None
+        return TraceLogger.subdir_for_job(
+            draft_only=bool(job.get("draft_only")),
+            test_mode=bool(job.get("test_mode")),
+        )
+
     @mcp.tool()
     def get_job_stats(job_id: int) -> dict[str, Any]:
         """Stats d'un job : base + diversité (Jaccard) + réutilisation des termes."""
-        drafts = trace_logger.load_drafts(job_id=job_id) if trace_logger else []
+        drafts = (
+            trace_logger.load_drafts(job_id=job_id, subdir=_job_trace_subdir(job_id))
+            if trace_logger else []
+        )
         images = db.list_images(job_id)
         return compute_job_stats(job_id, drafts, images)
 
     @mcp.tool()
     def get_job_messages(job_id: int) -> dict[str, Any]:
         """Conversation exacte du LLM (system/user/assistant/tool) d'un job."""
-        drafts = trace_logger.load_drafts(job_id=job_id) if trace_logger else []
+        drafts = (
+            trace_logger.load_drafts(job_id=job_id, subdir=_job_trace_subdir(job_id))
+            if trace_logger else []
+        )
         return {
             "job_id": job_id,
             "conversations": [
