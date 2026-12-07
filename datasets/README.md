@@ -80,5 +80,6 @@ datasets/danbooru_organised/attire/eyewear.csv  →  danbooru_organised/attire/e
   pour la recherche de similarité.
 - La colonne `category` alimente les outils RAG (`list_categories`,
   `search_terms(category=…)`, `random_term(category=…)`).
-  `list_categories` renvoie un **arbre** (général → spécifique) quand `>` est utilisé ;
-  chaque clé de l'arbre est une catégorie valide pour filtrer.
+  `list_categories` renvoie un **arbre limité en profondeur** (`max_depth`, défaut 2),
+  chaque nœud portant `is_tag` (True = aussi un tag danbooru valide) ; tout `name`
+  reste une catégorie valide pour filtrer.

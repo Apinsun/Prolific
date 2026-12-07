@@ -17,6 +17,7 @@ from typing import Any
 import chromadb
 
 from prolific.clients.ollama import OllamaClient
+from prolific.tagcheck import get_tag_checker
 
 logger = logging.getLogger(__name__)
 
@@ -285,11 +286,16 @@ class RagIndex:
 
         return to_list(root, "")
 
-    def list_categories(self, datasets: list[str] | None = None) -> dict:
-        """Arbre des catégories (général → spécifique) des datasets (tous si None).
+    def list_categories(
+        self, datasets: list[str] | None = None, max_depth: int = 2
+    ) -> list[dict[str, Any]]:
+        """Catégories des datasets (tous si None), en arbre limité à `max_depth`.
 
-        Chaque clé de l'arbre, à n'importe quelle profondeur, est une catégorie valide
-        pour `search_terms(category=…)` (les descendants d'un nœud sont inclus).
+        Chaque nœud = {name, is_tag, children? | has_more?} :
+        - `is_tag` : le nom est aussi un tag danbooru valide (sinon simple catégorie) ;
+        - `has_more` : des sous-catégories existent au-delà de `max_depth`.
+        Toute clé (à toute profondeur) reste une catégorie valide pour
+        `search_terms(category=…)` (les descendants sont inclus).
         """
         if datasets is None:
             datasets = self.list_datasets()
@@ -310,7 +316,27 @@ class RagIndex:
                         paths.append(levels)
             except (json.JSONDecodeError, TypeError):
                 pass
-        return self._build_category_tree(paths)
+        return self._flatten_category_tree(self._build_category_tree(paths), max_depth)
+
+    @staticmethod
+    def _flatten_category_tree(
+        tree: dict, max_depth: int, depth: int = 1
+    ) -> list[dict[str, Any]]:
+        """Convertit l'arbre de catégories en liste annotée, limitée en profondeur."""
+        checker = get_tag_checker()
+        out: list[dict[str, Any]] = []
+        for name in sorted(tree):
+            children = tree[name]
+            node: dict[str, Any] = {"name": name, "is_tag": checker.is_valid(name)}
+            if children:
+                if depth < max_depth:
+                    node["children"] = RagIndex._flatten_category_tree(
+                        children, max_depth, depth + 1
+                    )
+                else:
+                    node["has_more"] = True
+            out.append(node)
+        return out
 
     @staticmethod
     def _sample_metas(collection: Any, k: int, category: str | None) -> list[dict]:
