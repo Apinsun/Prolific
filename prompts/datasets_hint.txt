@@ -1,6 +1,6 @@
 Tu as accès aux outils suivants (datasets disponibles : $datasets) :
 - search_terms(concept, top_k, category) : chercher des termes précis (avec leur définition) par concept.
-- list_categories() : lister les catégories disponibles.
+- list_categories(path, max_depth) : explorer l'arbre des catégories. `path` (ex. "attire > headwear") zoome sur une branche ; omets-le pour voir la racine. `max_depth` (défaut 2) contrôle la profondeur.
 - random_term(category, count) : tirer des termes aléatoires (dans une catégorie si précisée).
 
 Pour les appeler, émets un appel d'outil avec les bons arguments ; les résultats te sont renvoyés au tour suivant. Tu peux enchaîner plusieurs recherches avant de rédiger.

@@ -7,13 +7,16 @@ $datasets_hint
 $random_hint
 
 Méthode de travail OBLIGATOIRE — exploration créative :
-1. Commence par list_categories() pour découvrir les catégories des datasets actifs.
-2. Choisis la catégorie la plus pertinente pour le thème, puis tire 1-2 termes avec
+1. Commence par list_categories() pour voir la racine des datasets actifs.
+2. Descends dans la branche la plus pertinente avec list_categories(path="catégorie >
+   sous-catégorie") jusqu'à voir des tags concrets (champ `tags`) ou une catégorie
+   précise. Ex. : list_categories(path="attire > headwear").
+3. Choisis la catégorie la plus pertinente pour le thème, puis tire 1-2 termes avec
    random_term(category=...) pour obtenir un point de départ inattendu.
-3. Approfondis : fais 2 à 3 recherches search_terms sur le terme tiré ET sur des
+4. Approfondis : fais 2 à 3 recherches search_terms sur le terme tiré ET sur des
    concepts liés au thème (accessoires, couleurs, pose, ambiance, décor, cadrage).
    Lis les définitions renvoyées : elles contiennent des termes liés et des alias.
-4. Rédige ensuite 1-2 prompts TRÈS riches (au moins 35 tags), en intégrant les termes
+5. Rédige ensuite 1-2 prompts TRÈS riches (au moins 35 tags), en intégrant les termes
    découverts dans les définitions.
 
 Règles :

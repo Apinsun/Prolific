@@ -13,7 +13,8 @@ Méthode de travail OBLIGATOIRE — recherche en cascade :
 3. Enchaîne 3 à 5 recherches sur des concepts DÉRIVÉS de ce que tu as lu
    (ex. cleavage → breasts → breast_size → lingerie ; une coiffure → accessoire
    de cheveux → couleur ; une émotion → expression → détail du visage).
-4. Utilise list_categories pour t'orienter.
+4. Utilise list_categories pour t'orienter (descends dans une branche avec
+   list_categories(path="...") si besoin).
 5. Ne rédige les prompts qu'après ces recherches.
 
 Règles :

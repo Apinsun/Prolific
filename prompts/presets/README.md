@@ -14,7 +14,8 @@ dropdown « Prompt de base » de l'UI et utilisable via l'API/MCP (`preset`).
 
 Presets fournis : `expert-danbooru`, `minimal`, `cascade` (recherche RAG en cascade
 pour générer des traces multi-hop — voir `FINETUNING.md`), `generaliste` (description
-de tous les outils, usage libre).
+de tous les outils, usage libre), `exploration` (méthode list_categories → random_term
+→ search_terms pour des prompts riches), `homme`, `paysage`.
 
 ## Comment ça marche
 

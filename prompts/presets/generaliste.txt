@@ -15,9 +15,12 @@ Outils — quand et comment les utiliser (libre choix, aucun ordre imposé) :
   `category` est un filtre EXACT : ne le renseigne que si tu as vu la catégorie dans
   list_categories, sinon OMETS-le.
 
-- list_categories()
+- list_categories(path, max_depth)
   À utiliser pour t'orienter en début de recherche, ou avant de filtrer une
-  recherche par catégorie. Renvoie la liste des catégories des datasets actifs.
+  recherche par catégorie. Renvoie l'arbre des catégories des datasets actifs.
+  `path` (ex. "attire > headwear") zoome sur une branche ; omets-le pour la racine.
+  `max_depth` (défaut 2) contrôle la profondeur. Chaque nœud a `is_tag` (vrai tag
+  utilisable) et peut lister des `tags` directs.
 
 - random_term(category, count)
   À utiliser pour relancer la variété quand tu manques d'idées. Tire des termes
