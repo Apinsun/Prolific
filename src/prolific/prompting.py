@@ -51,27 +51,35 @@ def _safe_render(template: str, **kwargs: Any) -> str:
     return Template(template).safe_substitute(**kwargs)
 
 
-def list_presets(prompts_dir: Path = PROMPTS_DIR) -> list[str]:
-    """Liste les presets disponibles (fichiers .txt/.md dans prompts/presets/)."""
+def list_presets(prompts_dir: Path = PROMPTS_DIR) -> list[dict]:
+    """Liste les presets : [{name, style}] — style = sous-répertoire (tags/prose/neutral/both)."""
     d = prompts_dir / "presets"
     if not d.is_dir():
         return []
-    names: list[str] = []
-    for p in d.iterdir():
-        if p.suffix not in (".txt", ".md"):
+    out: list[dict] = []
+    for style_dir in d.iterdir():
+        if not style_dir.is_dir():
             continue
-        if p.stem.upper() == "README" or p.stem.startswith(("_", ".")):
-            continue
-        names.append(p.stem)
-    return sorted(names)
+        for p in style_dir.iterdir():
+            if p.suffix not in (".txt", ".md"):
+                continue
+            if p.stem.upper() == "README" or p.stem.startswith(("_", ".")):
+                continue
+            out.append({"name": p.stem, "style": style_dir.name})
+    return sorted(out, key=lambda x: (x["style"], x["name"]))
 
 
 def load_preset(name: str, prompts_dir: Path = PROMPTS_DIR) -> str:
-    """Charge le contenu d'un preset, ou le draft_system par défaut s'il est introuvable."""
-    for ext in (".txt", ".md"):
-        path = prompts_dir / "presets" / f"{name}{ext}"
-        if path.exists():
-            return path.read_text(encoding="utf-8").strip()
+    """Charge le contenu d'un preset (cherché dans prompts/presets/<style>/)."""
+    d = prompts_dir / "presets"
+    if d.is_dir():
+        for style_dir in sorted(d.iterdir()):
+            if not style_dir.is_dir():
+                continue
+            for ext in (".txt", ".md"):
+                path = style_dir / f"{name}{ext}"
+                if path.exists():
+                    return path.read_text(encoding="utf-8").strip()
     return load_template("draft_system.txt", prompts_dir)
 
 

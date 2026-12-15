@@ -30,6 +30,20 @@ def _clean(value: Any) -> str:
     return str(value or "").strip()
 
 
+def load_dataset_manifest(datasets_dir: Path) -> dict[str, str]:
+    """Charge `datasets/manifest.json` (id ou préfixe → style : tags/prose/neutral/both)."""
+    path = Path(datasets_dir) / "manifest.json"
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): str(v) for k, v in data.items()}
+
+
 class RagIndex:
     def __init__(self, chroma_dir: Path, ollama: OllamaClient, embed_model: str) -> None:
         self.ollama = ollama
@@ -243,14 +257,14 @@ class RagIndex:
                 out.append(d)
         return out
 
-    def dataset_tree(self) -> list[dict[str, Any]]:
+    def dataset_tree(self, styles: dict[str, str] | None = None) -> list[dict[str, Any]]:
         """Arbre des datasets (dossiers → fichiers) pour l'UI et le MCP.
 
-        Retourne une liste de nœuds : {name, id, type: 'dir'|'file', children?}.
-        L'id d'un dossier est son chemin (`danbooru_organised/attire`) ; l'id d'un
-        fichier est son chemin complet. Sélectionner un dossier = sélectionner tous
-        ses fichiers descendants.
+        Retourne une liste de nœuds : {name, id, type, style, children?}.
+        `styles` (id ou préfixe → tags/prose/neutral/both) ajoute l'affinité de style ;
+        défaut `neutral`. Un dossier hérite du style le plus précis qui matche son id.
         """
+        styles = styles or {}
         ids = self.list_datasets()
         root: dict[str, Any] = {}
         for ds in ids:
@@ -266,6 +280,14 @@ class RagIndex:
                         node[part] = child
                     node = child
 
+        def style_for(node_id: str) -> str:
+            best_key = ""
+            best_style = "neutral"
+            for key, val in styles.items():
+                if (node_id == key or node_id.startswith(key + "/")) and len(key) > len(best_key):
+                    best_key, best_style = key, val
+            return best_style
+
         def to_list(node: dict[str, Any], prefix: str) -> list[dict[str, Any]]:
             out: list[dict[str, Any]] = []
             for name in sorted(node):
@@ -277,11 +299,19 @@ class RagIndex:
                             "name": name,
                             "id": node_id,
                             "type": "dir",
+                            "style": style_for(node_id),
                             "children": to_list(val, node_id),
                         }
                     )
                 else:
-                    out.append({"name": name, "id": node_id, "type": "file"})
+                    out.append(
+                        {
+                            "name": name,
+                            "id": node_id,
+                            "type": "file",
+                            "style": style_for(node_id),
+                        }
+                    )
             return out
 
         return to_list(root, "")

@@ -13,7 +13,7 @@ from prolific.config import Config
 from prolific.db import Database, serialize_job
 from prolific.orchestrator import Orchestrator
 from prolific.prompting import build_draft_system, build_draft_user, list_presets
-from prolific.rag import RagIndex
+from prolific.rag import RagIndex, load_dataset_manifest
 from prolific.stats import compute_job_stats, compute_theme_stats
 from prolific.traces import TraceLogger
 
@@ -70,6 +70,7 @@ def build_api(
     trace_logger: TraceLogger | None = None,
 ) -> APIRouter:
     router = APIRouter()
+    dataset_styles = load_dataset_manifest(Path(config.datasets.dir))
 
     def _image_url(path: str | None) -> str | None:
         """Construit l'URL ComfyUI /view d'une image (stockée en 'subfolder/filename')."""
@@ -123,7 +124,7 @@ def build_api(
             ],
             "models": models,
             "datasets": rag.list_datasets(),
-            "dataset_tree": rag.dataset_tree(),
+            "dataset_tree": rag.dataset_tree(dataset_styles),
             "styles": STYLES,
             "orientations": ORIENTATIONS,
             "presets": list_presets(orchestrator.prompts_dir),

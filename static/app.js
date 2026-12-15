@@ -12,6 +12,15 @@ let jobsTotal = 0;
 let jobsSearch = '';
 let jobsStatus = '';
 let searchTimer = null;
+let appConfig = null;
+
+const PRESET_STYLE_LABELS = { tags: 'Tags', prose: 'Langage naturel', both: 'Les deux', neutral: 'Neutre' };
+const STYLE_PRIORITY = {
+  tags: ['tags', 'both', 'neutral', 'prose'],
+  prose: ['prose', 'both', 'neutral', 'tags'],
+  hybrid: ['both', 'neutral', 'tags', 'prose'],
+};
+const DS_STYLE_BADGE = { tags: 'tag', prose: 'prose', both: 'mix', neutral: '' };
 
 const STATE_LABELS = {
   queued: 'En file',
@@ -57,22 +66,28 @@ function tagBadge(tag) {
 
 async function loadConfig() {
   const cfg = await api('/config');
+  appConfig = cfg;
   fillSelect($('#workflow'), cfg.workflows.map((w) => ({ value: w.name, label: `${w.name} — ${w.style}` })));
   fillSelect($('#model'), [{ value: '', label: '— défaut config —' }, ...cfg.models.map((m) => ({ value: m, label: m }))]);
-  fillSelect($('#preset'), [{ value: '', label: '— défaut (draft_system.txt) —' }, ...(cfg.presets || []).map((p) => ({ value: p, label: p }))]);
+  renderPresets($('#style').value);
   $('#datasets').innerHTML = '';
   $('#random_datasets').innerHTML = '';
-  renderDatasetTree($('#datasets'), cfg.dataset_tree || [], 'dataset');
-  renderDatasetTree($('#random_datasets'), cfg.dataset_tree || [], 'random_dataset');
+  renderDatasetTree($('#datasets'), cfg.dataset_tree || [], 'dataset', $('#style').value);
+  renderDatasetTree($('#random_datasets'), cfg.dataset_tree || [], 'random_dataset', $('#style').value);
 
   const anyRandomSource = () =>
     document.querySelectorAll('input[name="dataset"]:checked').length > 0 ||
     document.querySelectorAll('input[name="random_dataset"]:checked').length > 0;
   const refreshRandomState = () => {
-    $('#random_tags_count').disabled = !anyRandomSource();
+    $('#random_tags_count').disabled = !$('#random_tags').checked || !anyRandomSource();
   };
   $('#datasets').addEventListener('change', refreshRandomState);
   $('#random_datasets').addEventListener('change', refreshRandomState);
+  $('#random_tags').addEventListener('change', refreshRandomState);
+  $('#style').addEventListener('change', () => {
+    renderPresets($('#style').value);
+    reRenderDatasetTrees($('#style').value);
+  });
 }
 
 function csvToList(value) {
@@ -121,7 +136,7 @@ function formToPayload() {
     repeat_penalty: $('#repeat_penalty').value ? parseFloat($('#repeat_penalty').value) : null,
     batch: parseInt($('#batch').value, 10) || 1,
     min_words: parseInt($('#min_words').value, 10) || 0,
-    random_tags: datasets.length > 0 || random_datasets.length > 0,
+    random_tags: $('#random_tags').checked,
     random_tags_count: parseInt($('#random_tags_count').value, 10) || 15,
     seed: $('#seed').value ? parseInt($('#seed').value, 10) : null,
     enable_traces: $('#enable_traces').checked,
@@ -213,14 +228,51 @@ function setCheckboxes(sel, values) {
   });
 }
 
+/* — presets groupés par style + tri selon le style choisi — */
+function renderPresets(style) {
+  const presets = appConfig?.presets || [];
+  const order = STYLE_PRIORITY[style] || ['neutral', 'both', 'tags', 'prose'];
+  const groups = {};
+  for (const p of presets) (groups[p.style] ||= []).push(p);
+  let html = '<option value="">— défaut (draft_system.txt) —</option>';
+  const emit = (s) => {
+    const items = groups[s] || [];
+    if (!items.length) return;
+    html += `<optgroup label="${PRESET_STYLE_LABELS[s] || s}">`;
+    for (const p of items) html += `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`;
+    html += '</optgroup>';
+    delete groups[s];
+  };
+  for (const s of order) emit(s);
+  for (const s of Object.keys(groups)) emit(s);
+  $('#preset').innerHTML = html;
+}
+
+function sortNodesByStyle(nodes, style) {
+  const order = STYLE_PRIORITY[style] || ['neutral', 'both', 'tags', 'prose'];
+  const rank = (s) => { const i = order.indexOf(s); return i === -1 ? 99 : i; };
+  return [...nodes].sort((a, b) => rank(a.style) - rank(b.style) || a.name.localeCompare(b.name));
+}
+
+function reRenderDatasetTrees(style) {
+  const checked = (id, name) => [...document.querySelectorAll(`#${id} input[name="${name}"]:checked`)].map((c) => c.value);
+  const ds = checked('datasets', 'dataset');
+  const rds = checked('random_datasets', 'random_dataset');
+  renderDatasetTree($('#datasets'), appConfig?.dataset_tree || [], 'dataset', style);
+  renderDatasetTree($('#random_datasets'), appConfig?.dataset_tree || [], 'random_dataset', style);
+  setCheckboxes('input[name="dataset"]', ds);
+  setCheckboxes('input[name="random_dataset"]', rds);
+}
+
 /* — arbre des datasets (dossiers dépliables + feuilles) — */
-function renderDatasetTree(container, nodes, inputName) {
+function renderDatasetTree(container, nodes, inputName, style = 'tags') {
   container.dataset.input = inputName;
   if (!nodes || !nodes.length) {
     container.innerHTML = '<em>Aucun dataset indexé.</em>';
     return;
   }
-  container.innerHTML = nodes.map((n) => renderDatasetNode(n, inputName, 0)).join('');
+  const sorted = sortNodesByStyle(nodes, style);
+  container.innerHTML = sorted.map((n) => renderDatasetNode(n, inputName, 0)).join('');
 
   // dépliage / repli d'un dossier
   container.querySelectorAll('.ds-toggle').forEach((t) => {
@@ -255,12 +307,15 @@ function renderDatasetTree(container, nodes, inputName) {
 
 function renderDatasetNode(node, inputName, depth) {
   const pad = `padding-left:${depth * 16}px;`;
+  const badge = DS_STYLE_BADGE[node.style]
+    ? `<span class="ds-style ds-style-${node.style}">${DS_STYLE_BADGE[node.style]}</span>`
+    : '';
   if (node.type === 'file') {
-    return `<label class="check" style="${pad}"><input type="checkbox" name="${inputName}" value="${escapeHtml(node.id)}"> ${escapeHtml(node.name)}</label>`;
+    return `<label class="check" style="${pad}"><input type="checkbox" name="${inputName}" value="${escapeHtml(node.id)}"> ${escapeHtml(node.name)}${badge}</label>`;
   }
   return `<div class="ds-dir" style="${pad}">`
     + `<span class="ds-toggle" data-toggle="${escapeHtml(node.id)}">▸</span>`
-    + `<label class="check"><input type="checkbox" data-dir="${escapeHtml(node.id)}"> ${escapeHtml(node.name)}/</label></div>`
+    + `<label class="check"><input type="checkbox" data-dir="${escapeHtml(node.id)}"> ${escapeHtml(node.name)}/${badge}</label></div>`
     + `<div class="ds-children" data-children="${escapeHtml(node.id)}" hidden>`
     + (node.children || []).map((c) => renderDatasetNode(c, inputName, depth + 1)).join('')
     + '</div>';
@@ -302,8 +357,9 @@ async function copyJobParams(id) {
   $('#draft_only').checked = !!job.draft_only;
   $('#check_tags').checked = job.check_tags == null ? true : !!job.check_tags;
   $('#tag').value = job.tag ?? '';
+  $('#random_tags').checked = job.random_tags == null ? true : !!job.random_tags;
   $('#random_tags_count').value = job.random_tags_count ?? 15;
-  $('#random_tags_count').disabled = datasets.length === 0 && randomDatasets.length === 0;
+  $('#random_tags_count').disabled = !$('#random_tags').checked || (datasets.length === 0 && randomDatasets.length === 0);
 
   $('#swap_vram').checked = !!job.swap_vram;
   $('#enable_traces').checked = job.enable_traces == null ? true : !!job.enable_traces;

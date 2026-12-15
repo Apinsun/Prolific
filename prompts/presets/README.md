@@ -6,16 +6,44 @@ Un **preset** est un fichier texte qui remplace le system prompt par défaut
 
 ## Où les mettre
 
-Déposez vos fichiers `.txt` (ou `.md`) dans ce dossier `prompts/presets/`.
-Le **nom du fichier** (sans extension) devient le nom du preset, visible dans le
-dropdown « Prompt de base » de l'UI et utilisable via l'API/MCP (`preset`).
+Déposez vos fichiers `.txt` (ou `.md`) dans l'un des **sous-dossiers** de
+`prompts/presets/`, selon le type de prompt visé :
 
-> Les fichiers dont le nom commence par `_` ou `.` (et `README`) sont ignorés.
+| Dossier | Affinité | Usage |
+|---|---|---|
+| `tags/` | tags danbooru | presets qui rédigent des lignes de tags (ex. `expert-danbooru`, `cascade`) |
+| `prose/` | langage naturel | presets qui rédigent des descriptions en phrases |
+| `both/` | les deux | presets pour modèles qui mélangent tags ET langage naturel (ex. `anima`) |
+| `neutral/` | neutre | presets qui s'adaptent au style choisi (`$style_directive`) |
 
-Presets fournis : `expert-danbooru`, `minimal`, `cascade` (recherche RAG en cascade
-pour générer des traces multi-hop — voir `FINETUNING.md`), `generaliste` (description
-de tous les outils, usage libre), `exploration` (méthode list_categories → random_term
-→ search_terms pour des prompts riches), `homme`, `paysage`.
+Le **nom du fichier** (sans extension) devient le nom du preset. L'UI regroupe le
+dropdown « Prompt de base » par dossier et **met en premier** les presets pertinents
+selon le « Type de prompt » choisi (tags → `tags/` d'abord, etc.).
+
+> Les fichiers dont le nom commence par `_` ou `.` (et `README`) sont ignorés, ainsi
+> que les fichiers posés directement à la racine de `presets/` (hors sous-dossier).
+
+Presets fournis : `expert-danbooru`, `cascade`, `exploration`, `exploration2`,
+`homme`, `paysage` (dans `tags/`) ; `generaliste`, `minimal` (dans `neutral/`).
+
+### Exemple — ajouter un preset « langage naturel »
+
+Créez `prompts/presets/prose/poetique.txt` :
+
+```text
+Tu es un rédacteur de prompts poétiques en langage naturel.
+
+$style_directive
+
+Pour chaque prompt : une phrase évocatrice, riche en sensations (lumière, matière,
+ambiance), sans liste de mots-clés.
+
+Réponds UNIQUEMENT au format JSON :
+{"prompts": ["...", "..."], "orientations": ["carre", "paysage", ...]}
+```
+
+Il apparaîtra dans le dropdown sous le groupe « Langage naturel », placé en tête
+quand le « Type de prompt » est « Langage naturel ».
 
 ## Comment ça marche
 

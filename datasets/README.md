@@ -71,6 +71,40 @@ datasets/danbooru_organised/attire/eyewear.csv  →  danbooru_organised/attire/e
 - Le MCP (`list_datasets`) renvoie le même arbre ; `search_terms(dataset=…)` accepte
   soit un **fichier** (un CSV), soit un **dossier** (tous ses CSV enfants).
 
+### Affinité de style (`datasets/manifest.json`)
+
+Chaque dataset peut être rattaché à un type de prompt (`tags`, `prose`, `both` ou
+`neutral`), pour que l'UI **mette en avant** les datasets pertinents selon le
+« Type de prompt » choisi. Défaut : `neutral`.
+
+`datasets/manifest.json` :
+
+```json
+{
+  "danbooru": "tags",
+  "danbooru_organised": "tags"
+}
+```
+
+- Une **clé** peut être un id exact (`"danbooru"`) ou un **préfixe de dossier**
+  (`"danbooru_organised"` → tous les `danbooru_organised/...`).
+- Une **valeur** ∈ `tags` | `prose` | `both` | `neutral`.
+- La correspondance la **plus longue** gagne (un dataset précis prime sur son dossier).
+
+Exemple — marquer un futur dataset de descriptions en langage naturel :
+
+```json
+{
+  "danbooru": "tags",
+  "danbooru_organised": "tags",
+  "ambiances": "prose"
+}
+```
+
+Le dataset `ambiances` portera le badge « prose » et sera placé en tête quand le
+« Type de prompt » est « Langage naturel ». Pas besoin de réindexer : le manifest
+est lu à la volée.
+
 ## Remarques
 
 - Le **nom du dataset** = le chemin relatif sans l'extension

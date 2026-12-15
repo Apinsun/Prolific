@@ -15,7 +15,7 @@ from prolific.config import Config
 from prolific.db import Database, serialize_job
 from prolific.orchestrator import Orchestrator
 from prolific.prompting import build_draft_system, build_draft_user
-from prolific.rag import RagIndex
+from prolific.rag import RagIndex, load_dataset_manifest
 from prolific.stats import compute_job_stats, compute_theme_stats
 from prolific.traces import TraceLogger
 
@@ -33,6 +33,7 @@ def build_mcp(
     trace_logger: TraceLogger | None = None,
 ) -> FastMCP:
     """Construit le serveur MCP avec les outils v1."""
+    dataset_styles = load_dataset_manifest(Path(config.datasets.dir))
     mcp = FastMCP(
         MCP_NAME,
         instructions=(
@@ -60,11 +61,12 @@ def build_mcp(
     def list_datasets() -> list[dict[str, Any]]:
         """Arbre des datasets RAG indexés (dossiers → fichiers).
 
-        Chaque nœud a un `id` (chemin) et un `type` (`dir` ou `file`). Un dossier
-        peut être passé à `dataset` (search_terms/random_term) pour cibler tous ses
-        CSV enfants ; un fichier cible un seul CSV.
+        Chaque nœud a un `id` (chemin), un `type` (`dir` ou `file`) et un `style`
+        (tags/prose/neutral/both). Un dossier peut être passé à `dataset`
+        (search_terms/random_term) pour cibler tous ses CSV enfants ; un fichier cible
+        un seul CSV.
         """
-        return rag.dataset_tree()
+        return rag.dataset_tree(dataset_styles)
 
     @mcp.tool()
     def search_terms(

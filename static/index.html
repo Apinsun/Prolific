@@ -88,10 +88,14 @@
             <label>Recherches forcées
               <input type="number" id="forced_searches" min="0" placeholder="auto (3 si datasets)" title="Nombre de recherches outils imposé au LLM avant la rédaction. Vide = défaut (3 si datasets sélectionnés, sinon 0)">
             </label>
-            <label>Mots aléatoires par prompt
-              <input type="number" id="random_tags_count" min="1" value="15" disabled title="Combien de termes aléatoires proposer par prompt (actif dès qu'un dataset est coché)">
+            <label class="inline">
+              <input type="checkbox" id="random_tags" checked>
+              Mots aléatoires
             </label>
           </div>
+          <label>Mots aléatoires par prompt
+            <input type="number" id="random_tags_count" min="1" value="15" disabled title="Combien de termes aléatoires proposer par prompt (actif si « Mots aléatoires » est coché et qu'un dataset est sélectionné)">
+          </label>
         </fieldset>
 
         <fieldset>

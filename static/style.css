@@ -98,6 +98,9 @@ fieldset label.inline { margin-bottom: 6px; }
 .ds-dir { display: flex; align-items: center; gap: 4px; margin: 2px 0; }
 .ds-toggle { cursor: pointer; user-select: none; width: 14px; display: inline-block; color: var(--muted, #8b93a1); font-size: 11px; }
 .ds-children { margin: 0; }
+.ds-style { font-size: 10px; padding: 0 4px; border-radius: 4px; background: var(--accent); color: #0d0f13; margin-left: 2px; vertical-align: middle; }
+.ds-style-prose { background: var(--muted, #8b93a1); color: #0d0f13; }
+.ds-style-both { background: #7c5cff; color: #fff; }
 
 button {
   background: var(--accent);

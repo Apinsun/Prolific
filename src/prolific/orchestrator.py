@@ -446,11 +446,12 @@ class Orchestrator:
 
             random_terms: list[list[str]] = []
             if state.get("random_tags") and random_datasets:
-                k = state.get("random_tags_count") or 15
-                random_terms = [
-                    self.rag.random_terms(random_datasets, k=k)
-                    for _ in range(n_chunk)
-                ]
+                k = int(state.get("random_tags_count") or 0)
+                if k > 0:
+                    random_terms = [
+                        self.rag.random_terms(random_datasets, k=k)
+                        for _ in range(n_chunk)
+                    ]
             logger.info(
                 "job %s — rédaction de %d prompts (style=%s datasets=%s temp=%s random=%d)",
                 job_id, n_chunk, state.get("style"), datasets, temperature,
