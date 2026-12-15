@@ -90,12 +90,15 @@ pi mcp add prolific --url http://127.0.0.1:8000/mcp --exposure direct \
 pi mcp list   # vérifier la connexion et lister les outils
 ```
 
-Puis, dans une session pi, les outils sont disponibles directement :
-`mcp__prolific__list_workflows`, `mcp__prolific__list_datasets`,
-`mcp__prolific__list_categories`, `mcp__prolific__search_terms`,
-`mcp__prolific__random_term`, `mcp__prolific__create_job`, `mcp__prolific__get_job`,
-`mcp__prolific__list_jobs`, `mcp__prolific__stop_job`, `mcp__prolific__delete_traces`,
-`mcp__prolific__delete_job`, `mcp__prolific__purge_job`, `mcp__prolific__model_temperature`.
+Puis, dans une session pi, les outils sont disponibles directement (préfixés
+`mcp__prolific__`) :
+
+- **lancement/suivi** : `create_job`, `get_job`, `list_jobs`, `stop_job`, `resume_job`,
+  `preview_job` ;
+- **suppression** : `delete_traces`, `delete_job`, `purge_job`, `delete_image` ;
+- **stats/analyse** : `get_job_stats`, `get_job_messages`, `get_theme_stats` ;
+- **RAG** : `list_datasets`, `list_categories`, `search_terms`, `random_term` ;
+- **divers** : `list_workflows`, `model_temperature`.
 
 Vous pouvez demander, par exemple : « liste les workflows, puis génère 5 images de
 femmes fatales steampunk avec le workflow test-dollamor ».
