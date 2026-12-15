@@ -82,16 +82,16 @@ rendu…) : voir [prompts/snippets.md](prompts/snippets.md).
 Prolific expose un serveur MCP sur `http://127.0.0.1:8000/mcp` (une fois
 `./scripts/start.sh` lancé).
 
-Avec **pi** :
+Avec **pi** (recommandé : `deferred`, les outils n'entrent dans le contexte qu'à la
+demande) :
 
 ```bash
-pi mcp add prolific --url http://127.0.0.1:8000/mcp --exposure direct \
+pi mcp add prolific --url http://127.0.0.1:8000/mcp --exposure deferred \
   --description "Génération d'images en masse via LLM + ComfyUI"
 pi mcp list   # vérifier la connexion et lister les outils
 ```
 
-Puis, dans une session pi, les outils sont disponibles directement (préfixés
-`mcp__prolific__`) :
+Puis, dans une session pi, les outils (préfixés `mcp__prolific__`) sont disponibles :
 
 - **lancement/suivi** : `create_job`, `get_job`, `list_jobs`, `stop_job`, `resume_job`,
   `preview_job` ;
@@ -100,12 +100,15 @@ Puis, dans une session pi, les outils sont disponibles directement (préfixés
 - **RAG** : `list_datasets`, `list_categories`, `search_terms`, `random_term` ;
 - **divers** : `list_workflows`, `model_temperature`.
 
-Vous pouvez demander, par exemple : « liste les workflows, puis génère 5 images de
-femmes fatales steampunk avec le workflow test-dollamor ».
+Avec `deferred`, dites par exemple « cherche l'outil `create_job` de prolific, puis
+génère 5 images de femmes fatales steampunk avec le workflow test-dollamor ».
 
-> `--exposure direct` rend les outils directement visibles par le modèle. Sans cela,
-> ils restent accessibles via la recherche d'outils. Pour un serveur propre à un
-> projet, ajoutez `--local` (écrit `.pi/mcp.json`).
+> **Exposure** : `deferred` (défaut ici) = le serveur est listé mais les outils ne
+> sont chargés dans le contexte qu'après une recherche d'outils — idéal pour un usage
+> ponctuel, sans polluer la session. `direct` = les 19 outils sont déclarés en
+> permanence (pratique si vous pilotez Prolific très souvent). `codemode` = pas
+> déclarés au modèle, accessibles uniquement via des scripts codemode. Pour un serveur
+> propre à un projet, ajoutez `--local` (écrit `.pi/mcp.json`).
 
 ## Où sont les choses
 
